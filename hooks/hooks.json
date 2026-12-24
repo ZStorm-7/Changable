@@ -1,0 +1,11 @@
+{
+  "description": "Check protected idea files after every reply",
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/kmi.py", "hook-prompt"], "timeout": 30 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/kmi.py", "hook-stop"], "timeout": 30 } ] }
+    ]
+  }
+}

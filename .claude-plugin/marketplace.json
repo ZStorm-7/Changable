@@ -1,0 +1,8 @@
+{
+  "name": "keep-my-ideas",
+  "description": "Keep your ideas as you wrote them.",
+  "owner": { "name": "ZStorm-7" },
+  "plugins": [
+    { "name": "keep-my-ideas", "source": "./", "description": "Notices when the agent changes your ideas and lets you restore them." }
+  ]
+}

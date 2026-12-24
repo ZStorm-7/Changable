@@ -1,0 +1,7 @@
+{
+  "name": "keep-my-ideas",
+  "version": "0.1.0",
+  "description": "Notices when the agent changes your ideas, shows what changed, and lets you restore yours.",
+  "author": { "name": "ZStorm-7" },
+  "repository": "https://github.com/ZStorm-7/Changable"
+}
