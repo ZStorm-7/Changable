@@ -63,3 +63,20 @@ Risks:
 2. Talk to 5 to 10 people who build with AI about silent changes.
 3. Collect 10 real sessions as test cases.
 4. Write SKILL.md and compare results with and without it.
+
+## Follow-up (24 Dec 2026): changed ideas, not just changed code
+**Founder's case:** while working on a personal skill, an AI agent changed one of the social media ideas. It was noticed three chats later and had to be repaired by hand.
+
+**Possible sharper angle:** keep my ideas as I wrote them. Detect when an agent alters ideas or notes, say what changed in plain English, and restore the original.
+
+Closest projects read (READMEs only, some partially). None said it protects ideas or notes:
+| Project | Stars | What it does | Gap |
+|---|---|---|---|
+| [why-diff](https://github.com/mateuszkania-im/why-diff) | 1 | Traces code diff hunks to prompts, flags unrequested ones | Built around git code diffs; no restore step described |
+| [intent-drift-skill](https://github.com/shauryagangrade/intent-drift-skill) | 12 | Scores current work against the original goal | Reads git state; pauses, no restore described |
+| [design-pack](https://github.com/giorgosroussos/design-pack) | 0 | Requirement specs with locked files and a decision log | Aimed at implementation specs |
+| [DN-OpenSource/claude-skills](https://github.com/DN-OpenSource/claude-skills) | 0 | Skill collection with memory files | No change detection described |
+
+Built-in alternative to beat: git or document version history can already recover old text, but the user has to notice the change and find it.
+
+Not checked: chat-app memory features, note-app plugins.
