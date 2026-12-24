@@ -2,7 +2,7 @@
 
 A Claude Code plugin that notices when the agent changes your ideas, shows you what changed, and lets you restore yours.
 
-**Status:** early version 0.1, being tested by its author. No license has been chosen yet.
+**Status:** early version 0.1, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.

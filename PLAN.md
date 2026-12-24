@@ -20,7 +20,7 @@ A free, open-source Claude Code skill that notices when the agent changes your i
 - One week of real use, with every miss and false alarm noted.
 
 ## Open
-- License (MIT proposed) and when to make the repo public.
+- When to make the repo public. (License: MIT, decided.)
 - Whether to rename the `Changable` repository.
 - Testers after the first week.
 - Later: chat memory, other tools.
