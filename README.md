@@ -2,6 +2,6 @@
 
 A free, open-source agent skill, still in the research stage. There is nothing to install yet.
 
-**Working idea:** "Did I ask for that?" Show people who build with AI, in plain English, what the agent changed that they never asked for.
+**Keep My Ideas:** a Claude Code skill that notices when the agent changes your ideas, shows you what changed, and lets you restore yours.
 
-See [RESEARCH.md](RESEARCH.md) for the evidence, ten candidate ideas and the competition found.
+See [PLAN.md](PLAN.md) for the version 1 decisions and [RESEARCH.md](RESEARCH.md) for the evidence and competition.
