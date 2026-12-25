@@ -32,3 +32,5 @@ Each heading or top-level bullet counts as one idea. Plain paragraphs separated 
 - Changes made when a reply is interrupted are caught after the next reply.
 
 [PLAN.md](PLAN.md) has the version 1 decisions and [RESEARCH.md](RESEARCH.md) the background.
+
+[PANEL.md](PANEL.md) plans the next feature, a side panel. It is not built yet.
