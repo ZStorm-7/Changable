@@ -64,7 +64,11 @@ function engine(on: any) {
   })
   on('skill.prompt', (_: unknown, e: any) => ({ text: e.text }))
   on('tool.call', (_: unknown, e: any) =>
-    e.command === 'npm test' ? { result: {}, isError: true } : { result: {} },
+    e.command === 'keep abc'
+      ? { result: {}, isError: true, text: "The user doesn't want to proceed with this tool use. The tool use was rejected." }
+      : e.command === 'npm test'
+        ? { result: {}, isError: true }
+        : { result: {} },
   )
   on('turn.complete', (_: unknown, e: any) => ({ text: e.answer }))
 
@@ -147,6 +151,17 @@ test('a Write counts real line changes, and auto-open can be turned off', async 
   const seen = await text(ui)
   expect(seen).toMatch(/\+1/)
   expect(seen).toMatch(/−1/)
+  await ui.unmount()
+})
+
+test('a command the user declines is not a failure', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'keep abc' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const seen = await text(ui)
+  expect(seen).toMatch(/⊘/)
+  expect(seen).not.toMatch(/Failed|Blocked/)
   await ui.unmount()
 })
 

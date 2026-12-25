@@ -340,7 +340,7 @@ export function draw(
         {b.activity.length === 0 && <Text dimColor>No tool calls yet.</Text>}
         {b.activity.slice(-6).map(line => (
           <Box gap={1}>
-            <Text color={line.startsWith('✗') ? 'error' : 'success'}>{line.slice(0, 1)}</Text>
+            <Text color={line.startsWith('✗') ? 'error' : line.startsWith('⊘') ? 'subtle' : 'success'}>{line.slice(0, 1)}</Text>
             <Text dimColor wrap="truncate-end">
               {line.slice(2)}
             </Text>

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EMPTY, add, isUiFile, limitName, lineDiff, redact, short } from './panel'
+import { EMPTY, add, isDeclined, isUiFile, limitName, lineDiff, redact, short } from './panel'
 import { draw } from './view'
 import type { Board, IdeaChange, Limit } from '../types'
 
@@ -260,11 +260,13 @@ export const register: Register = on => {
     const input = e as unknown as Record<string, unknown>
     const path = String(input.file_path ?? input.notebook_path ?? '')
     const what = String(input.command ?? input.description ?? path)
-    const failed = ran.deny !== undefined || ran.isError === true
-    const edited = !failed && path !== '' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(e.tool)
-    const line = short(`${failed ? '✗' : '✓'} ${e.tool} ${what}`)
+    const declined = ran.isError === true && isDeclined(ran.text)
+    const failed = !declined && (ran.deny !== undefined || ran.isError === true)
+    const done = !declined && !failed
+    const edited = done && path !== '' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(e.tool)
+    const line = short(`${declined ? '⊘' : failed ? '✗' : '✓'} ${e.tool} ${what}`)
     const agent = typeof input.agentId === 'string' ? input.agentId : 'main'
-    if (!failed) await track($, e.tool, input, ran.result, path, String(previous))
+    if (done) await track($, e.tool, input, ran.result, path, String(previous))
     await change($, now => ({
       ...now,
       activity: [...now.activity, line].slice(-30),

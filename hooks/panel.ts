@@ -79,6 +79,10 @@ export const minutes = (ms: number): string =>
 export const limitName = (kind: string): string =>
   kind === 'five_hour' ? '5-hour' : kind === 'seven_day' ? 'weekly' : kind.replace(/_/g, ' ')
 
+/** What Claude Code reports when the person says no, or stops the call: their choice, not a failure. */
+export const isDeclined = (text: unknown): boolean =>
+  typeof text === 'string' && /^(The user doesn't want to proceed with this tool use|\[Request interrupted by user)/.test(text)
+
 /** Lines that are only in the new text, and only in the old one. */
 export const lineDiff = (before: string, after: string): { added: number; removed: number } => {
   const left = new Map<string, number>()
