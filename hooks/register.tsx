@@ -1,15 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EMPTY, add, limitName, lineDiff, redact, short } from './panel'
+import { EMPTY, add, isUiFile, limitName, lineDiff, redact, short } from './panel'
 import { draw } from './view'
 import type { Board, IdeaChange, Limit } from '../types'
 
 const PANE = 'skill-receipt'
 const COMMAND = 'ideas-panel'
 const WARN_AT = 80
+const SHOT_COMMAND = 'ideas-shot'
 
-const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-2' })
+const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-3' })
 
 const change = ($: EngineInterface, fn: (now: Board) => Board) => update($, board, fn)
 
@@ -135,6 +136,41 @@ async function track($: EngineInterface, tool: string, input: Record<string, unk
   }
 }
 
+async function shot($: EngineInterface, args: string[]) {
+  const { cwd } = await read($, board)
+  const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/shot.py`, '--project', cwd || '.', ...args], {
+    timeoutMs: 40_000,
+  })
+  if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`)
+
+  return JSON.parse(ran.stdout) as { path: string; page: string; same: boolean }
+}
+
+/** The "before" picture, taken once, ahead of the first UI edit of a reply. */
+async function shootBefore($: EngineInterface) {
+  const now = (await read($, board)).shot
+  if (now.target === '' || (now.before !== '' && now.after === '')) return
+  try {
+    const { path } = await shot($, ['take', now.target, 'before'])
+    await change($, b => ({ ...b, shot: { ...b.shot, before: path, after: '', page: '', note: 'Waiting for the reply to finish.' } }))
+  } catch (error) {
+    await change($, b => ({ ...b, shot: { ...b.shot, note: short(`No screenshot: ${String(error)}`, 160) } }))
+  }
+}
+
+async function shootAfter($: EngineInterface) {
+  const now = (await read($, board)).shot
+  if (now.before === '' || now.after !== '') return
+  try {
+    const { path } = await shot($, ['take', now.target, 'after'])
+    const made = await shot($, ['compare', now.before, path])
+    const note = made.same ? 'The page looks the same.' : 'The page looks different.'
+    await change($, b => ({ ...b, shot: { ...b.shot, after: path, page: made.page, isSame: made.same, note } }))
+  } catch (error) {
+    await change($, b => ({ ...b, shot: { ...b.shot, note: short(`No screenshot: ${String(error)}`, 160) } }))
+  }
+}
+
 async function open($: EngineInterface) {
   await $.ui.open({ id: PANE, title: 'Keep My Ideas' })
   await refreshIdeas($)
@@ -145,6 +181,12 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: COMMAND, description: 'Show what needs you, agents, usage and skill receipts' })
     await change($, now => ({ ...now, cwd: now.cwd || e.cwd }))
+    await $.command.register({
+      name: SHOT_COMMAND,
+      description: 'Screenshot a page before and after UI changes: give a web address or a file, or "off"',
+    })
+    const target = await $.store.get(`shot:${e.cwd}`)
+    if (typeof target === 'string') await change($, now => ({ ...now, shot: { ...now.shot, target } }))
     $.clock.every(3000, () => void refreshAgents($).catch(() => {}))
 
     return next(e)
@@ -154,6 +196,18 @@ export const register: Register = on => {
     await open($)
 
     return { text: 'Keep My Ideas panel opened.' }
+  })
+
+  on('command.run', { command: SHOT_COMMAND }, async ($, e) => {
+    const target = e.args.trim()
+    const { cwd, shot: was } = await read($, board)
+    if (target === '') return { text: was.target ? `Screenshots are on for ${was.target}` : `Use /${SHOT_COMMAND} <address or file>` }
+    const next = target === 'off' ? '' : target
+    await $.store.set(`shot:${cwd}`, next)
+    await change($, now => ({ ...now, shot: { ...EMPTY.shot, target: next } }))
+    await open($)
+
+    return { text: next ? `Will screenshot ${next} before and after UI changes.` : 'Screenshots are off.' }
   })
 
   on('skill.prompt', async ($, e, next) => {
@@ -172,6 +226,8 @@ export const register: Register = on => {
   })
 
   on('tool.call', async ($, e, next) => {
+    const asked = e as unknown as Record<string, unknown>
+    if (/^(Edit|Write)$/.test(e.tool) && isUiFile(String(asked.file_path ?? ''))) await shootBefore($).catch(() => {})
     const ran = await next(e)
     const input = e as unknown as Record<string, unknown>
     const path = String(input.file_path ?? input.notebook_path ?? '')
@@ -217,6 +273,7 @@ export const register: Register = on => {
     await refreshAgents($)
     if (agent === undefined) {
       await refreshIdeas($)
+      await shootAfter($)
       const usage = await $.session.usage()
       await measure($, usage.rateLimits, usage.cost?.usd)
       const endedAt = await $.clock.now()
@@ -240,6 +297,10 @@ export const register: Register = on => {
       keep: id => answerIdea($, 'keep', id),
       clear: () => change($, now => ({ ...now, problems: [] })),
       refresh: () => refreshIdeas($),
+      compare: async () => {
+        const { shot: now } = await read($, board)
+        await shot($, ['open', now.page]).catch(error => problem($, 'open-shot', `Could not open it: ${String(error)}`))
+      },
       rename: id => change($, now => ({ ...now, renaming: id })),
       named: (id, value) => {
         const name = short(value, 24)

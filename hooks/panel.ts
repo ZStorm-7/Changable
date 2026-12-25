@@ -19,6 +19,7 @@ export const EMPTY: Board = {
   warned: [],
   cost: null,
   run: null,
+  shot: { target: '', before: '', after: '', page: '', isSame: false, note: '' },
   receipts: [],
 }
 
@@ -99,3 +100,6 @@ export const spark = (samples: number[]): string => {
 
   return samples.map(n => BARS[Math.round((n / top) * (BARS.length - 1))]).join('')
 }
+
+/** Files whose edit can change what a page looks like. */
+export const isUiFile = (path: string): boolean => /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte|astro|svg)$/i.test(path)

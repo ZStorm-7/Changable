@@ -10,6 +10,7 @@ export type Actions = {
   keep: (id: string) => Promise<unknown>
   clear: () => Promise<unknown>
   refresh: () => Promise<unknown>
+  compare: () => Promise<unknown>
   rename: (id: string) => Promise<unknown>
   named: (id: string, value: string) => Promise<unknown>
 }
@@ -45,7 +46,10 @@ export function draw(
   now: number,
   act: Actions,
 ) {
-  const { Box, Text, Button, Input } = $.ui.resolve(e)
+  const elements = $.ui.resolve(e)
+  const { Box, Text, Button, Input } = elements
+  // Only some surfaces can draw a picture; elsewhere the comparison page does.
+  const Image = 'Image' in elements ? elements.Image : undefined
   const nameOf = (id: string) => b.nicknames[id] ?? b.agents.find(a => a.id === id)?.name ?? id
   const needs = b.ideas.length + b.problems.length
   const done = b.goals.filter(g => g.status === 'completed').length
@@ -269,6 +273,36 @@ export function draw(
             </Box>
           </Box>
         ))}
+      </Box>
+
+      <Box flexDirection="column">
+        {section('Before and after')}
+        {b.shot.target === '' && <Text dimColor>Turn on with /ideas-shot followed by your page or file.</Text>}
+        {b.shot.target !== '' && (
+          <Text dimColor wrap="truncate-middle">
+            {short(b.shot.target)}
+          </Text>
+        )}
+        {b.shot.note !== '' && <Text>{b.shot.note}</Text>}
+        {Image !== undefined &&
+          [
+            ['Before', b.shot.before],
+            ['After', b.shot.after],
+          ].map(
+            ([title, file]) =>
+              file !== '' && (
+                <Box flexDirection="column">
+                  <Text bold>{title}</Text>
+                  <Image
+                    source={{ file: file!, format: 'png' }}
+                    columns={Math.max(10, Math.min(255, e.props.bodyColumns - 2))}
+                    rows={Math.max(4, Math.min(255, Math.round((e.props.bodyColumns - 2) * 0.31)))}
+                    alt={`${title} picture: use Open side by side`}
+                  />
+                </Box>
+              ),
+          )}
+        {b.shot.page !== '' && <Button key="compare" label="Open side by side" onPress={act.compare} />}
       </Box>
 
       <Box flexDirection="column">

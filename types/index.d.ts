@@ -22,6 +22,15 @@ export type Run = {
 
 export type Limit = { kind: string; percent: number; resetsAt?: string }
 
+export type Shot = {
+  target: string
+  before: string
+  after: string
+  page: string
+  isSame: boolean
+  note: string
+}
+
 export type Board = {
   cwd: string
   ideas: IdeaChange[]
@@ -40,6 +49,7 @@ export type Board = {
   warned: string[]
   cost: number | null
   run: Run | null
+  shot: Shot
   receipts: Run[]
 }
 

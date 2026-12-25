@@ -50,6 +50,10 @@ function engine(on: any) {
   on('process.run', (_: unknown, e: any) => {
     const argv: string[] = [...e.argv]
     state.ran.push(argv)
+    if (argv.some(a => a.endsWith('shot.py'))) {
+      const made = argv.includes('take') ? { path: `/work/${argv.at(-1)}.png` } : { page: '/work/compare.html', same: false }
+      return { value: { exitCode: 0, stdout: JSON.stringify(made), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (argv.includes('restore') || argv.includes('keep')) state.changes = []
     const stdout = JSON.stringify({ protected: ['ideas.md'], changes: state.changes })
     return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -108,6 +112,22 @@ test('a skill opens the panel, and goals and file changes show in it', async ($,
   expect(seen).toMatch(/\+2/)
   expect(seen).toMatch(/−1/)
   await ui.unmount()
+})
+
+test('a UI edit is pictured before and after', async ($, on) => {
+  const state = engine(on)
+  on('store.get', () => ({ value: 'index.html' }))
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Edit', file_path: '/work/notes.md', old_string: 'a', new_string: 'b' } as never)
+  expect(state.ran.some(argv => argv.includes('take'))).toBe(false)
+  await $.tool.call({ tool: 'Edit', file_path: '/work/site.css', old_string: 'a', new_string: 'b' } as never)
+  await $.turn.complete(turn({ turnId: 't1' }) as never)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(await text(ui)).toMatch(/The page looks different/)
+    expect(await ui.find({ type: 'Button', text: /side by side/ })).toBeDefined()
+    await ui.unmount()
+  }
 })
 
 test('restore from the panel runs the script and clears the idea', async ($, on) => {
