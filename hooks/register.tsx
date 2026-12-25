@@ -91,7 +91,14 @@ async function measure($: EngineInterface, limits: { kind: string; percentUsed: 
 }
 
 /** Keeps the goals list and the file changes up to date from tool calls. */
-async function track($: EngineInterface, tool: string, input: Record<string, unknown>, result: unknown, path: string) {
+async function track(
+  $: EngineInterface,
+  tool: string,
+  input: Record<string, unknown>,
+  result: unknown,
+  path: string,
+  previous: string,
+) {
   if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
     const goals = (input.todos as { content: string; status: string }[]).map((t, i) => ({
       id: `todo-${i}`,
@@ -126,7 +133,7 @@ async function track($: EngineInterface, tool: string, input: Record<string, unk
     }))
   }
   if (path !== '' && /^(Edit|Write|NotebookEdit)$/.test(tool)) {
-    const diff = lineDiff(String(input.old_string ?? ''), String(input.new_string ?? input.content ?? input.new_source ?? ''))
+    const diff = lineDiff(tool === 'Write' ? previous : String(input.old_string ?? ''), String(input.new_string ?? input.content ?? input.new_source ?? ''))
     await change($, now => {
       const was = now.changes.find(c => c.file === path) ?? { file: path, added: 0, removed: 0, edits: 0 }
       const next = { file: path, added: was.added + diff.added, removed: was.removed + diff.removed, edits: was.edits + 1 }
@@ -205,7 +212,13 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: COMMAND }, async $ => {
+  on('command.run', { command: COMMAND }, async ($, e) => {
+    const asked = e.args.trim()
+    if (asked === 'auto off' || asked === 'auto on') {
+      await $.store.set('autoOpen', asked === 'auto on')
+
+      return { text: asked === 'auto on' ? 'The panel will open when a skill runs.' : 'The panel will only open when you ask.' }
+    }
     await open($)
 
     return { text: 'Keep My Ideas panel opened.' }
@@ -233,7 +246,7 @@ export const register: Register = on => {
     }))
 
     // Show the panel as soon as a skill starts, not only on the slash command.
-    await open($).catch(() => {})
+    if ((await $.store.get('autoOpen').catch(() => true)) !== false) await open($).catch(() => {})
 
     return next(e)
   })
@@ -241,6 +254,8 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const asked = e as unknown as Record<string, unknown>
     if (/^(Edit|Write)$/.test(e.tool) && isUiFile(String(asked.file_path ?? ''))) await shootBefore($).catch(() => {})
+    // A Write replaces the file, so read what it held to count lines properly.
+    const previous = e.tool === 'Write' ? await $.fs.read(String(asked.file_path)).catch(() => '') : ''
     const ran = await next(e)
     const input = e as unknown as Record<string, unknown>
     const path = String(input.file_path ?? input.notebook_path ?? '')
@@ -249,7 +264,7 @@ export const register: Register = on => {
     const edited = !failed && path !== '' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(e.tool)
     const line = short(`${failed ? '✗' : '✓'} ${e.tool} ${what}`)
     const agent = typeof input.agentId === 'string' ? input.agentId : 'main'
-    if (!failed) await track($, e.tool, input, ran.result, path)
+    if (!failed) await track($, e.tool, input, ran.result, path, String(previous))
     await change($, now => ({
       ...now,
       activity: [...now.activity, line].slice(-30),

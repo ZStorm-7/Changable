@@ -135,6 +135,21 @@ test('a UI edit is pictured before and after', async ($, on) => {
   }
 })
 
+test('a Write counts real line changes, and auto-open can be turned off', async ($, on) => {
+  const state = engine(on)
+  on('store.get', (_, e) => ({ value: e.key === 'autoOpen' ? false : undefined }))
+  on('fs.read', () => ({ value: 'a\nb\n' }))
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.skill.prompt({ skill: 'x', text: 'x', frontmatter: {}, source: 'plugin' } as never)
+  expect(state.opened).toBe(0)
+  await $.tool.call({ tool: 'Write', file_path: '/work/a.md', content: 'a\nc\n' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const seen = await text(ui)
+  expect(seen).toMatch(/\+1/)
+  expect(seen).toMatch(/−1/)
+  await ui.unmount()
+})
+
 test('restore from the panel runs the script and clears the idea', async ($, on) => {
   const state = engine(on)
   await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })

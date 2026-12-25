@@ -56,7 +56,19 @@ class KeepMyIdeas(unittest.TestCase):
 
     def stop(self, session="s1"):
         out = self.run_cli("hook-stop", event={"session_id": session})
-        return json.loads(out)["reason"] if out else ""
+        return json.loads(out).get("reason", "") if out else ""
+
+    def note(self, session="s1"):
+        out = self.run_cli("hook-stop", event={"session_id": session})
+        return json.loads(out).get("systemMessage", "") if out else ""
+
+    def guard(self, **tool_input):
+        return "ask" in self.run_cli("hook-guard", event={"tool_input": tool_input})
+
+    def fresh(self, text):
+        self.run_cli("unprotect", "ideas.md")
+        self.write(text)
+        self.run_cli("protect", "ideas.md")
 
     def ids(self):
         return [line.split()[1] for line in self.run_cli("status").splitlines() if line.startswith("id ")]
@@ -68,15 +80,14 @@ class KeepMyIdeas(unittest.TestCase):
     def test_unchanged_is_silent(self):
         self.assertEqual(self.stop(), "")
 
-    def test_adding_and_moving_are_silent(self):
+    def test_adding_and_reordering_do_not_block(self):
         self.write(IDEAS + "- A brand new idea\n")
         self.assertEqual(self.stop(), "")
-        self.run_cli("unprotect", "ideas.md")
-        self.write(IDEAS)
-        self.run_cli("protect", "ideas.md")
-        moved = IDEAS.replace("- Post a failed build story\n", "") + "- Post a failed build story\n"
-        self.write(moved)
-        self.assertNotIn("BEFORE", self.stop())
+        self.fresh(IDEAS)
+        swapped = IDEAS.replace("- Film my desk setup every Monday\n  with no talking\n- Post a failed build story\n",
+                                "- Post a failed build story\n- Film my desk setup every Monday\n  with no talking\n")
+        self.write(swapped)
+        self.assertEqual(self.stop(), "")
 
     def test_edit_delete_and_rewrite_are_reported_and_restored_exactly(self):
         cases = {
@@ -119,13 +130,74 @@ class KeepMyIdeas(unittest.TestCase):
         self.write(IDEAS.replace("Monday", "Friday"))
         self.run_cli("hook-prompt")
         self.write(self.read().replace("failed build", "shipped build"))
-        reason = self.stop()
-        self.assertEqual(reason.count("before this reply"), 1)
-        self.assertEqual(reason.count("during this reply"), 1)
+        out = json.loads(self.run_cli("hook-stop", event={"session_id": "s1"}))
+        self.assertEqual(out["reason"].count("during this reply"), 1)
+        self.assertNotIn("Friday", out["reason"])  # the user's own edit is noted, not questioned
+        self.assertIn("changed since the last reply", out["systemMessage"])
 
-    def test_deleted_file_is_reported(self):
+    def test_change_left_by_an_interrupted_reply_is_questioned(self):
+        self.run_cli("hook-prompt")
+        self.write(IDEAS.replace("Monday", "Friday"))
+        self.run_cli("hook-prompt")
+        self.assertIn("interrupted", self.stop())
+
+    def test_moving_between_headings_is_reported_and_undone(self):
+        text = "# Do\n- Offline\n- Sync\n\n# Never\n- Accounts\n- Ads\n"
+        self.fresh(text)
+        self.write("# Do\n- Ads\n- Sync\n\n# Never\n- Accounts\n- Offline\n")
+        self.assertEqual(self.stop().count("(under: "), 4)
+        while self.ids():
+            self.run_cli("restore", self.ids()[0])
+        self.assertEqual(self.read(), text)
+        self.write("# Do\n- Offline\n- Sync\n- Accounts\n\n# Never\n- Ads\n")
+        self.run_cli("keep", *self.ids())
+        self.assertEqual(self.ids(), [])
+        self.assertEqual(self.stop("s2"), "")
+
+    def test_renaming_a_heading_flags_only_the_heading(self):
+        self.write(IDEAS.replace("## Videos", "## Video ideas"))
+        self.stop()
+        self.assertEqual(len(self.ids()), 1)
+
+    def test_formatting_changes_are_silent(self):
+        self.fresh("1. One\n2. Two\n\nA long idea that sits on one line.\n\n- Three\n")
+        self.write("1. Zero\n2. One\n3. Two\n\nA long idea that\nsits on one line.\n\n* Three\n")
+        self.assertEqual(self.stop(), "")
+
+    def test_each_sub_bullet_is_its_own_idea(self):
+        self.fresh("- Videos\n  - Monday build\n  - Friday review\n")
+        self.write(self.read().replace("Monday", "Sunday"))
+        self.assertNotIn("Friday review", self.stop())
+        self.run_cli("restore", *self.ids())
+        self.assertIn("  - Monday build\n", self.read())
+
+    def test_new_lines_are_noted_once(self):
+        self.run_cli("hook-prompt")
+        self.write(IDEAS + "- Show ads to free users\n")
+        self.assertIn("Show ads to free users", self.note())
+        self.run_cli("hook-prompt")
+        self.assertEqual(self.note(), "")
+
+    def test_unanswered_change_is_remembered(self):
+        self.write(IDEAS.replace("Monday", "Friday"))
+        self.stop("a")
+        self.assertIn("1 change(s) still waiting", self.note("a"))
+
+    def test_agent_must_ask_before_answering_for_the_user(self):
+        run = 'python3 "/p/keep-my-ideas/scripts/kmi.py" --project "/w" '
+        for action in ("keep abc", "restore abc", "unprotect ideas.md"):
+            self.assertTrue(self.guard(command=run + action), action)
+        self.assertTrue(self.guard(file_path="/w/.keep-my-ideas/state.json"))
+        self.assertFalse(self.guard(command=run + "status"))
+        self.assertFalse(self.guard(command=run + "protect keep.md"))
+        self.assertFalse(self.guard(command="git restore ."))
+
+    def test_missing_file_is_one_event_and_can_be_restored(self):
         os.remove(self.file)
-        self.assertIn("(removed)", self.stop())
+        self.assertIn("file missing", self.stop())
+        self.assertEqual(len(self.ids()), 1)
+        self.run_cli("restore", *self.ids())
+        self.assertEqual(self.read(), IDEAS)
 
     def test_json_status_for_the_panel(self):
         self.write(IDEAS.replace("Monday", "Friday"))
