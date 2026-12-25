@@ -127,6 +127,12 @@ class KeepMyIdeas(unittest.TestCase):
         os.remove(self.file)
         self.assertIn("(removed)", self.stop())
 
+    def test_json_status_for_the_panel(self):
+        self.write(IDEAS.replace("Monday", "Friday"))
+        data = json.loads(self.run_cli("status", "--json"))
+        self.assertEqual(data["protected"], ["ideas.md"])
+        self.assertIn("Friday", data["changes"][0]["after"])
+
     def test_unreadable_file_warns_without_blocking(self):
         with open(self.file, "wb") as handle:
             handle.write(b"\xff\xfe broken")

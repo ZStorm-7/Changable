@@ -1,0 +1,43 @@
+export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite: number }
+
+export type IdeaChange = { id: string; file: string; before: string; after: string | null }
+
+export type Agent = { id: string; name: string; status: string; task: string; model: string; tokens: number; startedAt: number }
+
+export type Problem = { id: string; text: string }
+
+export type Run = {
+  skill: string
+  startedAt: number
+  endedAt?: number
+  files: string[]
+  errors: number
+  agents: string[]
+  tokens: Record<string, Tokens>
+}
+
+export type Limit = { kind: string; percent: number; resetsAt?: string }
+
+export type Board = {
+  cwd: string
+  ideas: IdeaChange[]
+  ideasNote: string
+  problems: Problem[]
+  agents: Agent[]
+  nicknames: Record<string, string>
+  renaming: string
+  activity: string[]
+  models: Record<string, Tokens>
+  byAgent: Record<string, Tokens>
+  limits: Limit[]
+  warned: string[]
+  cost: number | null
+  run: Run | null
+  receipts: Run[]
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    'keep-my-ideas': { board: Shaped<Board> }
+  }
+}

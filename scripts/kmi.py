@@ -266,6 +266,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="kmi", description=__doc__)
     parser.add_argument("--project", default=None, help="project folder (default: current folder)")
     parser.add_argument("action", choices=["protect", "unprotect", "status", "keep", "restore", "hook-prompt", "hook-stop"])
+    parser.add_argument("--json", action="store_true", help="machine-readable status")
     parser.add_argument("targets", nargs="*", help="files for protect/unprotect, change ids for keep/restore")
     args = parser.parse_args(argv)
     is_hook = args.action.startswith("hook-")
@@ -290,6 +291,10 @@ def main(argv=None):
 
 def run(store, args):
     failed = 0
+    if args.action == "status" and args.json:
+        changes = [{"id": i, "file": k, "before": c["old"], "after": c["new"]} for i, k, c in store.pending()]
+        print(json.dumps({"protected": list(store.files), "changes": changes}))
+        return 0
     if args.action == "status":
         print("Protected: " + (", ".join(store.files) or "nothing yet"))
         for ident, key, change in store.pending():

@@ -1,0 +1,126 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+import { redact, short } from '../hooks/panel'
+
+const PANE = {
+  plugin: 'keep-my-ideas',
+  component: 'Pane',
+  requestId: 'skill-receipt',
+  props: {
+    title: 'Keep My Ideas',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 40 },
+    view: {},
+  },
+} as const
+
+const USED = { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+
+/** Stands in for the engine and for kmi.py. */
+function engine(on: any) {
+  const state = {
+    ran: [] as string[][],
+    toasts: [] as string[],
+    changes: [{ id: 'abc123', file: 'ideas.md', before: '- Monday videos', after: '- Friday videos' }] as object[],
+  }
+  mock.clock(on)
+  on('command.register', () => ({ value: { command: 'ideas-panel' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', (_: unknown, e: any) => {
+    state.toasts.push(String(e.text))
+    return { value: undefined }
+  })
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
+  on('session.usage', () => ({
+    value: { startedAt: 0, context: {}, rateLimits: [{ kind: 'seven_day', percentUsed: 93 }], cost: { usd: 0.08 } },
+  }))
+  on('agent.list', () => ({
+    value: [
+      { id: 'a1', type: 'Explore', description: 'read notes', label: 'reading ideas.md', status: 'running', taskStatus: 'running', startTime: 0, tokenCount: 2000, model: 'model-b' },
+      { id: 'a2', type: 'Test', description: 'run tests', label: 'run tests', status: 'idle', taskStatus: 'failed', startTime: 0, tokenCount: 10, model: 'model-b' },
+    ],
+  }))
+  on('process.run', (_: unknown, e: any) => {
+    const argv: string[] = [...e.argv]
+    state.ran.push(argv)
+    if (argv.includes('restore') || argv.includes('keep')) state.changes = []
+    const stdout = JSON.stringify({ protected: ['ideas.md'], changes: state.changes })
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('skill.prompt', (_: unknown, e: any) => ({ text: e.text }))
+  on('tool.call', (_: unknown, e: any) =>
+    e.command === 'npm test' ? { result: {}, isError: true } : { result: {} },
+  )
+  on('turn.complete', (_: unknown, e: any) => ({ text: e.answer }))
+
+  return state
+}
+
+const turn = (extra: object) => ({ answer: '', durationMs: 1, isAborted: false, reason: 'answer' as const, ...extra })
+
+const text = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
+
+test('one skill run fills the whole panel', async ($, on) => {
+  const state = engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.skill.prompt({ skill: 'keep-my-ideas', text: 'x', frontmatter: {}, source: 'plugin' } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/work/ideas.md', old_string: 'a', new_string: 'b' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+  await $.turn.complete(turn({ turnId: 't0', agentId: 'a1', usage: { ...USED, model: 'model-b' } }) as never)
+  await $.turn.complete(turn({ turnId: 't1', usage: { ...USED, model: 'model-a' } }) as never)
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const seen = await text(ui)
+    expect(seen).toMatch(/Changed in ideas\.md/)
+    expect(seen).toMatch(/Failed: Bash npm test/)
+    expect(seen).toMatch(/Agent failed: Test/)
+    expect(seen).toMatch(/model-a: in 1\.2k · out 300/)
+    expect(seen).toMatch(/model-b: in 1\.2k · out 300/)
+    expect(seen).toMatch(/1 file\(s\) changed · 2 error\(s\) · 1 agent\(s\)/)
+    await ui.unmount()
+  }
+  expect(state.toasts.some(t => /weekly limit is 93%/.test(t))).toBe(true)
+  expect(state.toasts.filter(t => /limit is/.test(t)).length).toBe(1)
+})
+
+test('restore from the panel runs the script and clears the idea', async ($, on) => {
+  const state = engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.turn.complete(turn({ turnId: 't1' }) as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'restore-abc123' })
+  expect(state.ran.some(argv => argv.includes('restore') && argv.includes('abc123') && argv.includes('/work'))).toBe(true)
+  expect(await text(ui)).not.toMatch(/Changed in ideas/)
+  await ui.unmount()
+})
+
+test('a renamed agent keeps its name when the panel is drawn again', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.turn.complete(turn({ turnId: 't1' }) as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'rename-a1' })
+  await ui.input({ key: 'name-a1', text: 'Scout' })
+  await ui.unmount()
+  const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await text(again)).toMatch(/Scout · running/)
+  await again.unmount()
+})
+
+test('secrets are hidden before anything is shown', () => {
+  for (const secret of [
+    'export OPENAI_API_KEY=sk-proj-abcdefgh12345678',
+    'curl -H "Authorization: Bearer abcdefghijklmnop"',
+    'git push https://me:hunter2hunter2@github.com/x/y',
+    'login --password hunter2hunter2',
+    'token: ghp_abcdefghijklmnop1234',
+  ]) {
+    expect(redact(secret)).not.toMatch(/abcdefgh|hunter2/)
+  }
+  expect(short(`${'x'.repeat(70)} sk-abcdefgh12345678`)).not.toMatch(/abcdefgh/)
+  expect(redact('npm test ideas.md')).toBe('npm test ideas.md')
+})

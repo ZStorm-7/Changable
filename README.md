@@ -2,7 +2,7 @@
 
 A Claude Code plugin that notices when the agent changes your ideas, shows you what changed, and lets you restore yours.
 
-**Status:** early version 0.1, being tested by its author. Free and open source under the [MIT license](LICENSE).
+**Status:** early version 0.2, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.
@@ -24,6 +24,16 @@ Then start a new Claude Code session. While the repository is private, only peop
 
 Each heading or top-level bullet counts as one idea. Plain paragraphs separated by blank lines count too, except under a heading, where they belong to the heading's idea.
 
+## The panel
+Type `/ideas-panel` to open it. It shows:
+- **Needs you:** changed ideas with **Restore mine** and **Keep new** buttons, plus failed tools, agents and replies.
+- **Agents:** status, task, model and tokens. You can rename them.
+- **Activity:** recent tool calls.
+- **Usage:** plan limits (warning at 80%), estimated cost, tokens per model and agent.
+- **Skill receipt:** files changed, errors, agents and tokens for the latest skill run.
+
+The panel needs a Claude Code version that supports mods (built against 2.1.358). Mods can also be switched off for your account; the idea check still works then. The panel hides common kinds of keys and passwords, but not every possible secret. It has been tested with a simulated engine and loaded in a session without a screen; nobody has looked at it on screen yet.
+
 ## Limits
 - It watches only files you protect, not chat memory.
 - New ideas and ideas moved word for word are not reported, even if a move puts one under a different heading.
@@ -31,6 +41,4 @@ Each heading or top-level bullet counts as one idea. Plain paragraphs separated 
 - It is not a lock. An agent that can edit files could also edit `.keep-my-ideas/`, where your saved copies live. Keep your own backups too.
 - Changes made when a reply is interrupted are caught after the next reply.
 
-[PLAN.md](PLAN.md) has the version 1 decisions and [RESEARCH.md](RESEARCH.md) the background.
-
-[PANEL.md](PANEL.md) plans the next feature, a side panel. It is not built yet.
+[PANEL.md](PANEL.md) has the panel plan, [PLAN.md](PLAN.md) the version 1 decisions and [RESEARCH.md](RESEARCH.md) the background.

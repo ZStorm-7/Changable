@@ -1,5 +1,6 @@
 {
-  "description": "Check protected idea files after every reply",
+  "description": "Check protected idea files after every reply, and draw the panel",
+  "modules": ["./register.tsx"],
   "hooks": {
     "UserPromptSubmit": [
       { "hooks": [ { "type": "command", "command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/kmi.py", "hook-prompt"], "timeout": 30 } ] }
