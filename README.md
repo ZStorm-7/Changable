@@ -43,7 +43,7 @@ The panel needs a Claude Code version that supports mods (built and tested only 
 - New lines are listed but not judged: it cannot tell whether one contradicts an idea.
 - Reordering ideas under the same heading is not reported, even in a numbered list where the order may matter.
 - The agent writes the plain-English explanation and decides whether you clearly asked for a change. It can get that wrong.
-- It is not a lock. The confirmation catches the usual commands and edits, but an agent determined to get around it could, and some permission modes may skip it. Keep your own backups too.
+- It is not a lock. The confirmation catches the usual commands and edits, but an agent determined to get around it could, Keep your own backups too. The prompt was seen in a terminal in manual, accept edits, auto, don't ask and bypass permissions modes (Claude Code 2.1.358).
 - Changes made when a reply is interrupted are caught after the next reply.
 
 [PANEL.md](PANEL.md) has the panel plan, [PLAN.md](PLAN.md) the version 1 decisions and [RESEARCH.md](RESEARCH.md) the background.
