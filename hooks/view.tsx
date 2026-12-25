@@ -324,6 +324,17 @@ export function draw(
         ))}
       </Box>
 
+      <Box flexDirection="column" gap={1}>
+        {section('Codex', 'last 7 days')}
+        {b.codex.sessions === 0 && <Text dimColor>No Codex sessions found on this computer.</Text>}
+        {b.codex.limits.map(limit)}
+        {Object.entries(b.codex.models).map(([model, t]) => (
+          <Text>
+            {model}: {tokenLine(t)}
+          </Text>
+        ))}
+      </Box>
+
       <Box flexDirection="column">
         {section('Activity')}
         {b.activity.length === 0 && <Text dimColor>No tool calls yet.</Text>}

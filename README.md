@@ -2,7 +2,7 @@
 
 A Claude Code plugin that notices when the agent changes your ideas, shows you what changed, and lets you restore yours.
 
-**Status:** early version 0.3, being tested by its author. Free and open source under the [MIT license](LICENSE).
+**Status:** early version 0.4, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.
@@ -32,6 +32,8 @@ It opens when a skill runs, or when you type `/ideas-panel`. It shows:
 - **File changes:** lines added and removed per file.
 - **Activity:** recent tool calls.
 - **Usage:** plan limits (warning at 80%), estimated cost, tokens per model and agent.
+- **Before and after:** screenshots of your page around UI changes. Turn it on with `/ideas-shot index.html` or `/ideas-shot http://localhost:3000` (`/ideas-shot off` to stop). Needs Chrome, Chromium or Edge. Pictures stay in `.keep-my-ideas/shots/` and can show anything on the page.
+- **Codex:** token counts and limits from the last 7 days, read from Codex's local logs. Not yet tried against a real Codex install.
 - **Skill receipt:** files changed, errors, agents and tokens for the latest skill run.
 
 The panel needs a Claude Code version that supports mods (built against 2.1.358). Mods can also be switched off for your account; the idea check still works then. The panel hides common kinds of keys and passwords, but not every possible secret. It has been checked on screen in a terminal, not yet in the desktop app.

@@ -31,6 +31,8 @@ export type Shot = {
   note: string
 }
 
+export type Codex = { sessions: number; models: Record<string, Tokens>; limits: Limit[] }
+
 export type Board = {
   cwd: string
   ideas: IdeaChange[]
@@ -50,6 +52,7 @@ export type Board = {
   cost: number | null
   run: Run | null
   shot: Shot
+  codex: Codex
   receipts: Run[]
 }
 

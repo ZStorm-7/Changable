@@ -10,7 +10,7 @@ const COMMAND = 'ideas-panel'
 const WARN_AT = 80
 const SHOT_COMMAND = 'ideas-shot'
 
-const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-3' })
+const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-4' })
 
 const change = ($: EngineInterface, fn: (now: Board) => Board) => update($, board, fn)
 
@@ -136,6 +136,18 @@ async function track($: EngineInterface, tool: string, input: Record<string, unk
   }
 }
 
+/** Codex writes its counts to local files; none there means none shown. */
+async function refreshCodex($: EngineInterface) {
+  try {
+    const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/codex.py`], { timeoutMs: 20_000 })
+    if (ran.exitCode !== 0) return
+    const codex = JSON.parse(ran.stdout) as Board['codex']
+    await change($, now => ({ ...now, codex }))
+  } catch {
+    // No Codex usage to show.
+  }
+}
+
 async function shot($: EngineInterface, args: string[]) {
   const { cwd } = await read($, board)
   const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/shot.py`, '--project', cwd || '.', ...args], {
@@ -175,6 +187,7 @@ async function open($: EngineInterface) {
   await $.ui.open({ id: PANE, title: 'Keep My Ideas' })
   await refreshIdeas($)
   await refreshAgents($)
+  await refreshCodex($)
 }
 
 export const register: Register = on => {
@@ -274,6 +287,7 @@ export const register: Register = on => {
     if (agent === undefined) {
       await refreshIdeas($)
       await shootAfter($)
+      await refreshCodex($)
       const usage = await $.session.usage()
       await measure($, usage.rateLimits, usage.cost?.usd)
       const endedAt = await $.clock.now()

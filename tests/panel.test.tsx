@@ -50,6 +50,10 @@ function engine(on: any) {
   on('process.run', (_: unknown, e: any) => {
     const argv: string[] = [...e.argv]
     state.ran.push(argv)
+    if (argv.some(a => a.endsWith('codex.py'))) {
+      const made = { sessions: 1, models: { 'model-x': { input: 1400, output: 10, cacheRead: 100, cacheWrite: 0 } }, limits: [] }
+      return { value: { exitCode: 0, stdout: JSON.stringify(made), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (argv.some(a => a.endsWith('shot.py'))) {
       const made = argv.includes('take') ? { path: `/work/${argv.at(-1)}.png` } : { page: '/work/compare.html', same: false }
       return { value: { exitCode: 0, stdout: JSON.stringify(made), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -88,6 +92,7 @@ test('one skill run fills the whole panel', async ($, on) => {
     expect(seen).toMatch(/Agent failed: Test/)
     expect(seen).toMatch(/model-a: in 1\.2k · out 300/)
     expect(seen).toMatch(/model-b: in 1\.2k · out 300/)
+    expect(seen).toMatch(/model-x: in 1\.4k · out 10/)
     expect(seen).toMatch(/1 file\(s\) changed · 2 error\(s\) · 1 agent\(s\)/)
     await ui.unmount()
   }

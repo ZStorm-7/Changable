@@ -19,6 +19,7 @@ export const EMPTY: Board = {
   warned: [],
   cost: null,
   run: null,
+  codex: { sessions: 0, models: {}, limits: [] },
   shot: { target: '', before: '', after: '', page: '', isSame: false, note: '' },
   receipts: [],
 }

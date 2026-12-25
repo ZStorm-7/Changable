@@ -5,7 +5,7 @@ It is the second feature of Keep My Ideas.
 
 **Status (25 Dec 2026):** all four steps are built. Automated tests pass. The panel was checked in a real terminal session, including **Restore mine**. It has not been seen in the desktop app.
 
-Version 0.3 opens the panel when a skill runs and adds goals, file changes and each agent's latest step. Still not built: screenshots of UI changes, comparing runs, shareable receipts and other AI tools such as Codex.
+Version 0.3 opens the panel when a skill runs and adds goals, file changes and each agent's latest step. Version 0.4 adds before-and-after screenshots and Codex usage (built from Codex's published log format, not yet tried on a real install). Still not built: comparing runs, shareable receipts and AI tools other than Codex.
 
 Differences from the plan: tokens per model are counted per finished turn under the model that answered last; a receipt's usage includes the whole turn, including work before the skill started.
 
