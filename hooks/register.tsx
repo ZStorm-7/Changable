@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EMPTY, add, count, limitName, minutes, redact, short, tokenLine } from './panel'
-import type { Board, IdeaChange, Limit, Run } from '../types'
+import { EMPTY, add, limitName, redact, short } from './panel'
+import { draw } from './view'
+import type { Board, IdeaChange, Limit } from '../types'
 
 const PANE = 'skill-receipt'
 const COMMAND = 'ideas-panel'
@@ -61,7 +62,7 @@ async function refreshAgents($: EngineInterface) {
   const agents = list.map(a => ({
     id: a.id,
     name: a.name ?? a.type,
-    status: a.status,
+    status: a.taskStatus === 'failed' ? 'failed' : a.status,
     task: short(a.label || a.description, 60),
     model: a.model ?? '',
     tokens: a.tokenCount,
@@ -180,127 +181,22 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Input, Progress } = $.ui.resolve(e)
-    const b = await read($, board)
-    const nameOf = (id: string) => b.nicknames[id] ?? b.agents.find(a => a.id === id)?.name ?? id
-    const receipt: Run | undefined = b.run ?? b.receipts[0]
-    const nowMs = await $.clock.now()
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) =>
+    draw($, e, await read($, board), await $.clock.now(), {
+      restore: id => answerIdea($, 'restore', id),
+      keep: id => answerIdea($, 'keep', id),
+      clear: () => change($, now => ({ ...now, problems: [] })),
+      refresh: () => refreshIdeas($),
+      rename: id => change($, now => ({ ...now, renaming: id })),
+      named: (id, value) => {
+        const name = short(value, 24)
 
-    return (
-      <Box flexDirection="column" gap={1} overflowY="scroll">
-        <Box flexDirection="column">
-          <Text bold>Needs you</Text>
-          {b.ideas.length === 0 && b.problems.length === 0 && <Text dimColor>Nothing right now.</Text>}
-          {b.ideasNote !== '' && <Text dimColor>{b.ideasNote}</Text>}
-          {b.ideas.map(idea => (
-            <Box flexDirection="column">
-              <Text>Changed in {idea.file}</Text>
-              <Text dimColor>Before: {idea.before}</Text>
-              <Text>After: {idea.after ?? '(removed)'}</Text>
-              <Box gap={2}>
-                <Button key={`restore-${idea.id}`} label="Restore mine" onPress={() => answerIdea($, 'restore', idea.id)} />
-                <Button key={`keep-${idea.id}`} label="Keep new" onPress={() => answerIdea($, 'keep', idea.id)} />
-              </Box>
-            </Box>
-          ))}
-          {b.problems.map(p => (
-            <Text color="error">{p.text}</Text>
-          ))}
-          {b.problems.length > 0 && (
-            <Button key="clear" label="Clear errors" onPress={() => change($, now => ({ ...now, problems: [] }))} />
-          )}
-          <Button key="refresh" label="Check again" onPress={() => refreshIdeas($)} />
-        </Box>
-
-        <Box flexDirection="column">
-          <Text bold>Agents</Text>
-          {b.agents.length === 0 && <Text dimColor>No other agents yet.</Text>}
-          {b.agents.map(a => (
-            <Box flexDirection="column">
-              <Box gap={1}>
-                <Text>
-                  {nameOf(a.id)} · {a.status} · {minutes(nowMs - a.startedAt)} since start
-                </Text>
-                <Button key={`rename-${a.id}`} label="Rename" onPress={() => change($, now => ({ ...now, renaming: a.id }))} />
-              </Box>
-              <Text dimColor>
-                {a.task} · {a.model} · {count(a.tokens)} tokens
-              </Text>
-              {b.renaming === a.id && (
-                <Input
-                  key={`name-${a.id}`}
-                  label="New name"
-                  autoFocus
-                  onSubmit={async value => {
-                    const name = short(value, 24)
-                    await change($, now => ({
-                      ...now,
-                      renaming: '',
-                      nicknames: name ? { ...now.nicknames, [a.id]: name } : now.nicknames,
-                    }))
-                  }}
-                />
-              )}
-            </Box>
-          ))}
-        </Box>
-
-        <Box flexDirection="column">
-          <Text bold>Activity</Text>
-          {b.activity.length === 0 && <Text dimColor>No tool calls yet.</Text>}
-          {b.activity.slice(-8).map(line => (
-            <Text dimColor>{line}</Text>
-          ))}
-        </Box>
-
-        <Box flexDirection="column">
-          <Text bold>Usage this session</Text>
-          {b.limits.map(l => (
-            <Progress
-              label={`${limitName(l.kind)} limit`}
-              value={Math.min(l.percent, 100)}
-              max={100}
-              valueText={`${Math.round(l.percent)}% used${l.resetsAt ? `, resets ${l.resetsAt.slice(0, 16).replace('T', ' ')} UTC` : ''}`}
-            />
-          ))}
-          {b.limits.length === 0 && <Text dimColor>No plan limits reported.</Text>}
-          {b.cost !== null && <Text>About ${b.cost.toFixed(2)} (estimate, not your bill)</Text>}
-          {Object.entries(b.models).map(([model, t]) => (
-            <Text>
-              {model}: {tokenLine(t)}
-            </Text>
-          ))}
-          {Object.entries(b.byAgent).map(([id, t]) => (
-            <Text dimColor>
-              {id === 'main' ? 'Main chat' : nameOf(id)}: {tokenLine(t)}
-            </Text>
-          ))}
-        </Box>
-
-        <Box flexDirection="column">
-          <Text bold>Skill receipt</Text>
-          {!receipt && <Text dimColor>No skill has run yet.</Text>}
-          {receipt && (
-            <Box flexDirection="column">
-              <Text>
-                {receipt.skill} · {receipt.endedAt ? `took ${minutes(receipt.endedAt - receipt.startedAt)}` : 'running'}
-              </Text>
-              <Text>
-                {receipt.files.length} file(s) changed · {receipt.errors} error(s) · {receipt.agents.length} agent(s)
-              </Text>
-              {receipt.files.slice(0, 5).map(file => (
-                <Text dimColor>{short(file)}</Text>
-              ))}
-              {Object.entries(receipt.tokens).map(([model, t]) => (
-                <Text dimColor>
-                  {model}: {tokenLine(t)} (estimate)
-                </Text>
-              ))}
-            </Box>
-          )}
-        </Box>
-      </Box>
-    )
-  })
+        return change($, now => ({
+          ...now,
+          renaming: '',
+          nicknames: name ? { ...now.nicknames, [id]: name } : now.nicknames,
+        }))
+      },
+    }),
+  )
 }

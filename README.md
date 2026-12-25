@@ -32,7 +32,7 @@ Type `/ideas-panel` to open it. It shows:
 - **Usage:** plan limits (warning at 80%), estimated cost, tokens per model and agent.
 - **Skill receipt:** files changed, errors, agents and tokens for the latest skill run.
 
-The panel needs a Claude Code version that supports mods (built against 2.1.358). Mods can also be switched off for your account; the idea check still works then. The panel hides common kinds of keys and passwords, but not every possible secret. It has been tested with a simulated engine and loaded in a session without a screen; nobody has looked at it on screen yet.
+The panel needs a Claude Code version that supports mods (built against 2.1.358). Mods can also be switched off for your account; the idea check still works then. The panel hides common kinds of keys and passwords, but not every possible secret. It has been checked on screen in a terminal, not yet in the desktop app.
 
 ## Limits
 - It watches only files you protect, not chat memory.

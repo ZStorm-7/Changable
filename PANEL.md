@@ -3,7 +3,7 @@
 A panel beside the Claude Code chat that answers: **what did this skill do, what did it cost, and did it work?**
 It is the second feature of Keep My Ideas.
 
-**Status (25 Dec 2026):** all four steps are built. Automated tests pass and the module loads in a real session. Nobody has checked it on screen yet.
+**Status (25 Dec 2026):** all four steps are built. Automated tests pass. The panel was checked in a real terminal session, including **Restore mine**. It has not been seen in the desktop app.
 
 Differences from the plan: tokens per model are counted per finished turn under the model that answered last; a receipt's usage includes the whole turn, including work before the skill started.
 
