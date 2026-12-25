@@ -10,6 +10,9 @@ export const EMPTY: Board = {
   nicknames: {},
   renaming: '',
   activity: [],
+  goals: [],
+  changes: [],
+  doing: {},
   models: {},
   byAgent: {},
   limits: [],
@@ -73,3 +76,26 @@ export const minutes = (ms: number): string =>
 
 export const limitName = (kind: string): string =>
   kind === 'five_hour' ? '5-hour' : kind === 'seven_day' ? 'weekly' : kind.replace(/_/g, ' ')
+
+/** Lines that are only in the new text, and only in the old one. */
+export const lineDiff = (before: string, after: string): { added: number; removed: number } => {
+  const left = new Map<string, number>()
+  const lines = (text: string) => (text === '' ? [] : text.replace(/\n$/, '').split('\n'))
+  for (const line of lines(before)) left.set(line, (left.get(line) ?? 0) + 1)
+  let added = 0
+  for (const line of lines(after)) {
+    const n = left.get(line) ?? 0
+    if (n > 0) left.set(line, n - 1)
+    else added++
+  }
+
+  return { added, removed: [...left.values()].reduce((sum, n) => sum + n, 0) }
+}
+
+const BARS = '▁▂▃▄▅▆▇█'
+
+export const spark = (samples: number[]): string => {
+  const top = Math.max(...samples, 1)
+
+  return samples.map(n => BARS[Math.round((n / top) * (BARS.length - 1))]).join('')
+}

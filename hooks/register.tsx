@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EMPTY, add, limitName, redact, short } from './panel'
+import { EMPTY, add, limitName, lineDiff, redact, short } from './panel'
 import { draw } from './view'
 import type { Board, IdeaChange, Limit } from '../types'
 
@@ -9,7 +9,7 @@ const PANE = 'skill-receipt'
 const COMMAND = 'ideas-panel'
 const WARN_AT = 80
 
-const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-1' })
+const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-2' })
 
 const change = ($: EngineInterface, fn: (now: Board) => Board) => update($, board, fn)
 
@@ -67,6 +67,7 @@ async function refreshAgents($: EngineInterface) {
     model: a.model ?? '',
     tokens: a.tokenCount,
     startedAt: a.startTime,
+    samples: a.tokenSamples ?? [],
   }))
   const was = await read($, board)
   if (JSON.stringify(was.agents) !== JSON.stringify(agents)) await change($, now => ({ ...now, agents }))
@@ -86,6 +87,52 @@ async function measure($: EngineInterface, limits: { kind: string; percentUsed: 
     warned: [...now.warned, ...fresh.map(l => `${l.kind} ${l.resetsAt ?? ''}`)],
   }))
   for (const l of fresh) $.ui.toast(`Your ${limitName(l.kind)} limit is ${Math.round(l.percent)}% used`)
+}
+
+/** Keeps the goals list and the file changes up to date from tool calls. */
+async function track($: EngineInterface, tool: string, input: Record<string, unknown>, result: unknown, path: string) {
+  if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
+    const goals = (input.todos as { content: string; status: string }[]).map((t, i) => ({
+      id: `todo-${i}`,
+      text: short(t.content, 60),
+      status: t.status,
+    }))
+    await change($, now => ({ ...now, goals }))
+  }
+  if (tool === 'TaskCreate') {
+    const task = (result as { task?: { id: string; subject: string } } | undefined)?.task
+    if (task) {
+      const goal = { id: task.id, text: short(task.subject, 60), status: 'pending' }
+      await change($, now => ({ ...now, goals: [...now.goals.filter(g => g.id !== goal.id), goal].slice(-30) }))
+    }
+  }
+  if (tool === 'TaskUpdate') {
+    const id = String(input.taskId)
+    await change($, now => ({
+      ...now,
+      goals:
+        input.status === 'deleted'
+          ? now.goals.filter(g => g.id !== id)
+          : now.goals.map(g =>
+              g.id !== id
+                ? g
+                : {
+                    ...g,
+                    status: typeof input.status === 'string' ? input.status : g.status,
+                    text: typeof input.subject === 'string' ? short(input.subject, 60) : g.text,
+                  },
+            ),
+    }))
+  }
+  if (path !== '' && /^(Edit|Write|NotebookEdit)$/.test(tool)) {
+    const diff = lineDiff(String(input.old_string ?? ''), String(input.new_string ?? input.content ?? input.new_source ?? ''))
+    await change($, now => {
+      const was = now.changes.find(c => c.file === path) ?? { file: path, added: 0, removed: 0, edits: 0 }
+      const next = { file: path, added: was.added + diff.added, removed: was.removed + diff.removed, edits: was.edits + 1 }
+
+      return { ...now, changes: [...now.changes.filter(c => c.file !== path), next].slice(-20) }
+    })
+  }
 }
 
 async function open($: EngineInterface) {
@@ -118,6 +165,9 @@ export const register: Register = on => {
       run: { skill: e.skill, startedAt, files: [], errors: 0, agents: [], tokens: {} },
     }))
 
+    // Show the panel as soon as a skill starts, not only on the slash command.
+    await open($).catch(() => {})
+
     return next(e)
   })
 
@@ -129,9 +179,12 @@ export const register: Register = on => {
     const failed = ran.deny !== undefined || ran.isError === true
     const edited = !failed && path !== '' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(e.tool)
     const line = short(`${failed ? '✗' : '✓'} ${e.tool} ${what}`)
+    const agent = typeof input.agentId === 'string' ? input.agentId : 'main'
+    if (!failed) await track($, e.tool, input, ran.result, path)
     await change($, now => ({
       ...now,
       activity: [...now.activity, line].slice(-30),
+      doing: { ...now.doing, [agent]: { last: line, calls: (now.doing[agent]?.calls ?? 0) + 1 } },
       run:
         now.run && edited && !now.run.files.includes(path)
           ? { ...now.run, files: [...now.run.files, path] }

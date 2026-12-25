@@ -2,7 +2,7 @@
 // and every state has a mark and a word as well as a color.
 import type { EngineInterface, ThemeKey, RenderInput } from 'claude-code'
 
-import { count, limitName, minutes, short, tokenLine } from './panel'
+import { count, limitName, minutes, short, spark, tokenLine } from './panel'
 import type { Agent, Board, IdeaChange, Limit, Run, Tokens } from '../types'
 
 export type Actions = {
@@ -48,6 +48,7 @@ export function draw(
   const { Box, Text, Button, Input } = $.ui.resolve(e)
   const nameOf = (id: string) => b.nicknames[id] ?? b.agents.find(a => a.id === id)?.name ?? id
   const needs = b.ideas.length + b.problems.length
+  const done = b.goals.filter(g => g.status === 'completed').length
   const running = b.agents.filter(a => a.status === 'running').length
   const tokens = Object.values(b.models).reduce((sum, t) => sum + total(t), 0)
   const most = Math.max(1, ...Object.values(b.models).map(total))
@@ -154,6 +155,21 @@ export function draw(
           {'  '}
           {a.model} · {count(a.tokens)} tokens · {minutes(now - a.startedAt)} since start
         </Text>
+        {b.doing[a.id] && (
+          <Text dimColor wrap="truncate-end">
+            {'  '}
+            {b.doing[a.id]!.calls} step(s), latest: {b.doing[a.id]!.last}
+          </Text>
+        )}
+        {a.samples.length > 1 && (
+          <Box gap={1}>
+            <Text color="suggestion">
+              {'  '}
+              {spark(a.samples)}
+            </Text>
+            <Text dimColor>token trend</Text>
+          </Box>
+        )}
         {b.renaming === a.id && (
           <Input key={`name-${a.id}`} label="New name" autoFocus onSubmit={(value: string) => act.named(a.id, value)} />
         )}
@@ -187,6 +203,48 @@ export function draw(
         </Box>
       </Box>
 
+      <Box flexDirection="column">
+        {section('Skill receipt')}
+        {!receipt && <Text dimColor>No skill has run yet.</Text>}
+        {receipt && (
+          <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
+            <Box justifyContent="space-between" gap={1}>
+              <Text bold>{receipt.skill}</Text>
+              <Text dimColor>{receipt.endedAt ? `took ${minutes(receipt.endedAt - receipt.startedAt)}` : '● running'}</Text>
+            </Box>
+            <Text>
+              {receipt.files.length} file(s) changed · {receipt.errors} error(s) · {receipt.agents.length} agent(s)
+            </Text>
+            {receipt.files.slice(0, 5).map(file => (
+              <Text dimColor wrap="truncate-start">
+                {short(file.replace(`${b.cwd}/`, ''))}
+              </Text>
+            ))}
+            {Object.entries(receipt.tokens).map(([model, t]) => (
+              <Text dimColor>
+                {model}: {count(total(t))} tokens (estimate)
+              </Text>
+            ))}
+          </Box>
+        )}
+      </Box>
+
+      <Box flexDirection="column">
+        {section('Goals', b.goals.length > 0 ? `${done} of ${b.goals.length} done` : undefined)}
+        {b.goals.length === 0 && <Text dimColor>Appears when Claude makes a task list.</Text>}
+        {b.goals.length > 0 && meter((done / b.goals.length) * 100, 'success')}
+        {b.goals.slice(-8).map(g => (
+          <Box gap={1}>
+            <Text color={g.status === 'completed' ? 'success' : g.status === 'in_progress' ? 'warning' : 'subtle'}>
+              {g.status === 'completed' ? '✓' : g.status === 'in_progress' ? '◐' : '○'}
+            </Text>
+            <Text dimColor={g.status === 'completed'} wrap="truncate-end">
+              {g.text}
+            </Text>
+          </Box>
+        ))}
+      </Box>
+
       <Box flexDirection="column" gap={1}>
         {section('Plan limits')}
         {b.limits.length === 0 && <Text dimColor>Not reported yet.</Text>}
@@ -197,6 +255,20 @@ export function draw(
         {section('Agents', b.agents.length > 0 ? `${running} of ${b.agents.length} running` : undefined)}
         {b.agents.length === 0 && <Text dimColor>No other agents yet.</Text>}
         {b.agents.map(agent)}
+      </Box>
+
+      <Box flexDirection="column">
+        {section('File changes', b.changes.length > 0 ? `${b.changes.length} file(s)` : undefined)}
+        {b.changes.length === 0 && <Text dimColor>No files changed yet.</Text>}
+        {b.changes.slice(-6).map(c => (
+          <Box justifyContent="space-between" gap={1}>
+            <Text wrap="truncate-start">{short(c.file.replace(`${b.cwd}/`, ''))}</Text>
+            <Box gap={1} flexShrink={0}>
+              <Text color="success">+{c.added}</Text>
+              <Text color="error">−{c.removed}</Text>
+            </Box>
+          </Box>
+        ))}
       </Box>
 
       <Box flexDirection="column">
@@ -229,32 +301,6 @@ export function draw(
             </Text>
           </Box>
         ))}
-      </Box>
-
-      <Box flexDirection="column">
-        {section('Skill receipt')}
-        {!receipt && <Text dimColor>No skill has run yet.</Text>}
-        {receipt && (
-          <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
-            <Box justifyContent="space-between" gap={1}>
-              <Text bold>{receipt.skill}</Text>
-              <Text dimColor>{receipt.endedAt ? `took ${minutes(receipt.endedAt - receipt.startedAt)}` : '● running'}</Text>
-            </Box>
-            <Text>
-              {receipt.files.length} file(s) changed · {receipt.errors} error(s) · {receipt.agents.length} agent(s)
-            </Text>
-            {receipt.files.slice(0, 5).map(file => (
-              <Text dimColor wrap="truncate-start">
-                {short(file)}
-              </Text>
-            ))}
-            {Object.entries(receipt.tokens).map(([model, t]) => (
-              <Text dimColor>
-                {model}: {count(total(t))} tokens (estimate)
-              </Text>
-            ))}
-          </Box>
-        )}
       </Box>
     </Box>
   )

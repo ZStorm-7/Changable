@@ -1,6 +1,6 @@
 {
   "name": "keep-my-ideas",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "types": "./types/index.d.ts",
   "license": "MIT",
   "description": "Notices when the agent changes your ideas, shows what changed, and lets you restore yours.",

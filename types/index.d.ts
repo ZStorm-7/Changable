@@ -2,7 +2,11 @@ export type Tokens = { input: number; output: number; cacheRead: number; cacheWr
 
 export type IdeaChange = { id: string; file: string; before: string; after: string | null }
 
-export type Agent = { id: string; name: string; status: string; task: string; model: string; tokens: number; startedAt: number }
+export type Agent = { id: string; name: string; status: string; task: string; model: string; tokens: number; startedAt: number; samples: number[] }
+
+export type Goal = { id: string; text: string; status: string }
+
+export type FileChange = { file: string; added: number; removed: number; edits: number }
 
 export type Problem = { id: string; text: string }
 
@@ -27,6 +31,9 @@ export type Board = {
   nicknames: Record<string, string>
   renaming: string
   activity: string[]
+  goals: Goal[]
+  changes: FileChange[]
+  doing: Record<string, { last: string; calls: number }>
   models: Record<string, Tokens>
   byAgent: Record<string, Tokens>
   limits: Limit[]

@@ -23,11 +23,15 @@ function engine(on: any) {
   const state = {
     ran: [] as string[][],
     toasts: [] as string[],
+    opened: 0,
     changes: [{ id: 'abc123', file: 'ideas.md', before: '- Monday videos', after: '- Friday videos' }] as object[],
   }
   mock.clock(on)
   on('command.register', () => ({ value: { command: 'ideas-panel' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => {
+    state.opened++
+    return { value: { isPlaced: true } }
+  })
   on('ui.toast', (_: unknown, e: any) => {
     state.toasts.push(String(e.text))
     return { value: undefined }
@@ -85,6 +89,25 @@ test('one skill run fills the whole panel', async ($, on) => {
   }
   expect(state.toasts.some(t => /weekly limit is 93%/.test(t))).toBe(true)
   expect(state.toasts.filter(t => /limit is/.test(t)).length).toBe(1)
+})
+
+test('a skill opens the panel, and goals and file changes show in it', async ($, on) => {
+  const state = engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  await $.skill.prompt({ skill: 'keep-my-ideas', text: 'x', frontmatter: {}, source: 'plugin' } as never)
+  expect(state.opened).toBe(1)
+  await $.tool.call({ tool: 'TodoWrite', todos: [
+    { content: 'Draft', status: 'completed', activeForm: 'Drafting' },
+    { content: 'Publish', status: 'pending', activeForm: 'Publishing' },
+  ] } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/work/ideas.md', old_string: 'a\nb', new_string: 'a\nc\nd' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const seen = await text(ui)
+  expect(seen).toMatch(/1 of 2 done/)
+  expect(seen).toMatch(/Publish/)
+  expect(seen).toMatch(/\+2/)
+  expect(seen).toMatch(/−1/)
+  await ui.unmount()
 })
 
 test('restore from the panel runs the script and clears the idea', async ($, on) => {

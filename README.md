@@ -2,7 +2,7 @@
 
 A Claude Code plugin that notices when the agent changes your ideas, shows you what changed, and lets you restore yours.
 
-**Status:** early version 0.2, being tested by its author. Free and open source under the [MIT license](LICENSE).
+**Status:** early version 0.3, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.
@@ -25,9 +25,11 @@ Then start a new Claude Code session. While the repository is private, only peop
 Each heading or top-level bullet counts as one idea. Plain paragraphs separated by blank lines count too, except under a heading, where they belong to the heading's idea.
 
 ## The panel
-Type `/ideas-panel` to open it. It shows:
+It opens when a skill runs, or when you type `/ideas-panel`. It shows:
 - **Needs you:** changed ideas with **Restore mine** and **Keep new** buttons, plus failed tools, agents and replies.
-- **Agents:** status, task, model and tokens. You can rename them.
+- **Goals:** progress through Claude's task list, when it makes one.
+- **Agents:** status, task, latest step, token trend, model and tokens. You can rename them.
+- **File changes:** lines added and removed per file.
 - **Activity:** recent tool calls.
 - **Usage:** plan limits (warning at 80%), estimated cost, tokens per model and agent.
 - **Skill receipt:** files changed, errors, agents and tokens for the latest skill run.
