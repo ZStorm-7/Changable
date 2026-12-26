@@ -21,6 +21,6 @@ A free, open-source Claude Code skill that notices when the agent changes your i
 
 ## Open
 - When to make the repo public. (License: MIT, decided.)
-- Whether to rename the `Changable` repository.
+- The repository was renamed from `Changable` to `keep-my-ideas`.
 - Testers after the first week.
 - Later: chat memory, other tools.

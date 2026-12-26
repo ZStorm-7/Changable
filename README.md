@@ -10,7 +10,7 @@ Notices when an AI agent changes your ideas, shows you what changed, and lets yo
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.
 
 ```bash
-claude plugin marketplace add ZStorm-7/Changable
+claude plugin marketplace add ZStorm-7/keep-my-ideas
 ```
 
 ```bash
@@ -23,7 +23,7 @@ Then start a new Claude Code session. While the repository is private, only peop
 Get a copy that stays in one place, then run `setup` from your project folder:
 
 ```bash
-git clone https://github.com/ZStorm-7/Changable ~/keep-my-ideas
+git clone https://github.com/ZStorm-7/keep-my-ideas ~/keep-my-ideas
 ```
 
 ```bash
