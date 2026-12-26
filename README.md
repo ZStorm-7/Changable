@@ -64,6 +64,13 @@ Use `setup codex` for Codex, then type `/hooks` inside Codex and trust the three
 
 **DeepSeek** is a model, not an agent: use it inside Claude Code, Codex or OpenCode and you get that agent's row. DeepSeek itself was not tested. Gemini CLI 0.74.1 and Codex 0.180.0 were tested with a stand-in model, not a live one. `setup` writes this computer's paths into `.gemini/`, `.codex/` and `.agents/`, so don't commit those entries.
 
+### Cursor, Copilot and other agents that read skills
+```bash
+npx skills add ZStorm-7/keep-my-ideas
+```
+
+This copies the skill and its checker into your project. Ask your agent to "protect ideas.md". Installed this way, nothing is checked automatically and the agent is not stopped from answering for you; use the plugin, `setup` or `setup git` for that.
+
 ## Check pull requests
 Flags changed, moved or deleted ideas in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `PLAN.md` and `ideas.md`, whichever agent or person made them. Save as `.github/workflows/keep-my-ideas.yml`:
 
@@ -117,3 +124,6 @@ The panel needs a Claude Code version that supports mods (tests pass on 2.1.332 
 - Changes made when a reply is interrupted are caught after the next reply.
 
 [PANEL.md](PANEL.md) has the panel plan, [PLAN.md](PLAN.md) the version 1 decisions and [RESEARCH.md](RESEARCH.md) the background.
+
+## Help out
+Report a missed change, or pick something from the [ideas list](docs/ROADMAP.md). See [CONTRIBUTING.md](CONTRIBUTING.md). If this saved one of your ideas, a star helps others find it.

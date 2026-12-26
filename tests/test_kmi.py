@@ -258,6 +258,12 @@ class KeepMyIdeas(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_cli("--base", "no-such-branch", "diff")
 
+    def test_skill_folder_has_the_same_checker(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "scripts", "kmi.py"), encoding="utf-8") as a, \
+             open(os.path.join(root, "skills", "keep-my-ideas", "kmi.py"), encoding="utf-8") as b:
+            self.assertEqual(a.read(), b.read(), "run: cp scripts/kmi.py skills/keep-my-ideas/kmi.py")
+
     def test_demo_restores_and_touches_nothing(self):
         out = self.run_cli("demo")
         self.assertIn("exactly as you wrote it", out)

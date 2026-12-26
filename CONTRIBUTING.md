@@ -16,4 +16,10 @@ The panel tests need Claude Code:
 claude plugin test .
 ```
 
-The checker in `scripts/` uses only Python's standard library. Please keep it that way.
+The checker is `scripts/kmi.py`. After changing it, copy it into the skill folder (a test checks this):
+
+```bash
+cp scripts/kmi.py skills/keep-my-ideas/kmi.py
+```
+
+It uses only Python's standard library. Please keep it that way.

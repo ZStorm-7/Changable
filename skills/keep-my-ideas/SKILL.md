@@ -5,13 +5,13 @@ description: Protect the ideas in chosen files and restore them if they were cha
 
 If the user gave no request (a bare `/keep-my-ideas`), run `status`, then ask which file they want to protect. Suggest any of `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `PLAN.md` or `ideas.md` that exist.
 
-If the script below does not exist (the skill was copied without the plugin), tell the user to run the installer from https://github.com/ZStorm-7/keep-my-ideas.
-
 Run the script with the action the user needs:
 
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/kmi.py" --project "${CLAUDE_PROJECT_DIR}" <action> [arguments]
 ```
+
+If `${CLAUDE_PLUGIN_ROOT}` is not set (the skill was installed on its own, without the plugin), run `kmi.py` from the folder that holds this file, with the project folder as `--project`. There are no automatic checks then: run `status` after editing a protected file, and offer `setup gemini` or `setup codex` if the user works in one of those.
 
 | Action | Arguments | Does |
 |---|---|---|
