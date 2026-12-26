@@ -54,6 +54,10 @@ export type Board = {
   shot: Shot
   codex: Codex
   receipts: Run[]
+  /** Moves on every tick, so the open panel redraws. */
+  beat: number
+  updatedAt: number
+  context: number | null
 }
 
 declare module 'claude-code' {

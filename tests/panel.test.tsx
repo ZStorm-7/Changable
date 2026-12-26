@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { redact, short } from '../hooks/panel'
+import { describe, goalsFrom, grouped, redact, short } from '../hooks/panel'
 
 const PANE = {
   plugin: 'keep-my-ideas',
@@ -21,12 +21,13 @@ const USED = { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 
 /** Stands in for the engine and for kmi.py. */
 function engine(on: any) {
   const state = {
+    clock: null as any,
     ran: [] as string[][],
     toasts: [] as string[],
     opened: 0,
     changes: [{ id: 'abc123', file: 'ideas.md', before: '- Monday videos', after: '- Friday videos' }] as object[],
   }
-  mock.clock(on)
+  state.clock = mock.clock(on)
   on('command.register', () => ({ value: { command: 'ideas-panel' } }))
   on('ui.open', () => {
     state.opened++
@@ -40,6 +41,18 @@ function engine(on: any) {
   on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
   on('session.usage', () => ({
     value: { startedAt: 0, context: {}, rateLimits: [{ kind: 'seven_day', percentUsed: 93 }], cost: { usd: 0.08 } },
+  }))
+  on('session.messages', () => ({
+    value: [
+      {
+        role: 'assistant',
+        text: '',
+        toolUses: [
+          { tool_use_id: 't1', tool: 'TaskCreate', input: {}, result: { task: { id: '1', subject: 'Fix the live site' } } },
+          { tool_use_id: 't2', tool: 'TaskUpdate', input: { taskId: '1', status: 'completed' } },
+        ],
+      },
+    ],
   }))
   on('agent.list', () => ({
     value: [
@@ -92,7 +105,7 @@ test('one skill run fills the whole panel', async ($, on) => {
     const ui = await $.ui.mount({ ...PANE, surface })
     const seen = await text(ui)
     expect(seen).toMatch(/Changed in ideas\.md/)
-    expect(seen).toMatch(/Failed: Bash npm test/)
+    expect(seen).toMatch(/✗\nnpm test/)
     expect(seen).toMatch(/Agent failed: Test/)
     expect(seen).toMatch(/model-a: in 1\.2k · out 300/)
     expect(seen).toMatch(/model-b: in 1\.2k · out 300/)
@@ -201,4 +214,34 @@ test('secrets are hidden before anything is shown', () => {
   }
   expect(short(`${'x'.repeat(70)} sk-abcdefgh12345678`)).not.toMatch(/abcdefgh/)
   expect(redact('npm test ideas.md')).toBe('npm test ideas.md')
+})
+
+test('commands read as words, and repeated errors group', () => {
+  expect(describe('Bash', { command: 'K=/long/path; run', description: 'Check git status' })).toBe('Check git status')
+  expect(describe('mcp__9b9b1cc4-d822-43a0-9cf3-efce4cc037c4__search_screens', {})).toBe('Connector: search screens')
+  expect(describe('mcp__claude-in-chrome__browser_batch', {})).toBe('claude in chrome: browser batch')
+  expect(describe('Edit', { file_path: '/a/b/view.tsx' })).toBe('Edit view.tsx')
+  expect(grouped(['a', 'b', 'a'])).toEqual([{ text: 'b', times: 1 }, { text: 'a', times: 2 }])
+  expect(goalsFrom([{ tool: 'TodoWrite', input: { todos: [{ content: 'x', status: 'pending' }] } }])).toHaveLength(1)
+})
+
+test('a task list made before the panel opened still shows', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', entrypoint: 'cli' } as any)
+  await $.command.run({ command: 'ideas-panel', args: '' } as any)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' } as any)
+  expect(await text(ui)).toMatch(/1 of 1 done[\s\S]*Fix the live site/)
+})
+
+test('the open panel keeps itself current', async ($, on) => {
+  const state = engine(on)
+  await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
+  state.changes = []
+  await $.command.run({ command: 'ideas-panel', args: '' } as any)
+  state.changes = [{ id: 'z', file: 'ideas.md', before: '- Offline', after: '- Online' }]
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await text(ui)).toMatch(/as you left them/)
+  for (let i = 0; i < 8; i++) await state.clock.advance(2000) // no reply, no button: only the timer
+  expect(await text(ui)).toMatch(/Changed in ideas.md/)
+  await ui.unmount()
 })

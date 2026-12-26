@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EMPTY, add, isDeclined, isUiFile, limitName, lineDiff, redact, short } from './panel'
+import { EMPTY, add, describe, goalsFrom, isDeclined, isUiFile, limitName, lineDiff, redact, short } from './panel'
 import { draw } from './view'
 import type { Board, IdeaChange, Limit } from '../types'
 
@@ -10,7 +10,7 @@ const COMMAND = 'ideas-panel'
 const WARN_AT = 80
 const SHOT_COMMAND = 'ideas-shot'
 
-const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-4' })
+const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-5' })
 
 const change = ($: EngineInterface, fn: (now: Board) => Board) => update($, board, fn)
 
@@ -77,7 +77,12 @@ async function refreshAgents($: EngineInterface) {
   }
 }
 
-async function measure($: EngineInterface, limits: { kind: string; percentUsed: number; resetsAt?: string }[], cost?: number) {
+async function measure(
+  $: EngineInterface,
+  limits: { kind: string; percentUsed: number; resetsAt?: string }[],
+  cost?: number,
+  context?: number,
+) {
   const seen: Limit[] = limits.map(l => ({ kind: l.kind, percent: l.percentUsed, resetsAt: l.resetsAt }))
   const { warned } = await read($, board)
   const fresh = seen.filter(l => l.percent >= WARN_AT && !warned.includes(`${l.kind} ${l.resetsAt ?? ''}`))
@@ -85,6 +90,7 @@ async function measure($: EngineInterface, limits: { kind: string; percentUsed: 
     ...now,
     limits: seen,
     cost: cost ?? now.cost,
+    context: context ?? now.context,
     warned: [...now.warned, ...fresh.map(l => `${l.kind} ${l.resetsAt ?? ''}`)],
   }))
   for (const l of fresh) $.ui.toast(`Your ${limitName(l.kind)} limit is ${Math.round(l.percent)}% used`)
@@ -190,11 +196,51 @@ async function shootAfter($: EngineInterface) {
   }
 }
 
+async function refreshUsage($: EngineInterface) {
+  const usage = await $.session.usage()
+  await measure($, usage.rateLimits, usage.cost?.usd, usage.context?.percent)
+}
+
+async function refreshGoals($: EngineInterface) {
+  const rows = await $.session.messages()
+  if (!Array.isArray(rows)) return
+  const goals = goalsFrom(rows.flatMap(row => row.toolUses))
+  const was = await read($, board)
+  if (goals.length > 0 && JSON.stringify(was.goals) !== JSON.stringify(goals)) await change($, now => ({ ...now, goals }))
+}
+
+const TICK_MS = 2000
+let isBusy = false
+
+/** Keeps the panel current while Claude works, not only when a reply ends. */
+async function tick($: EngineInterface) {
+  if (isBusy) return // a slow check must not pile up on the next one
+  isBusy = true
+  try {
+    const beat = (await read($, board)).beat + 1
+    const updatedAt = await $.clock.now()
+    await refreshAgents($).catch(() => {})
+    if (beat % 5 === 0) {
+      await refreshIdeas($)
+      await refreshUsage($).catch(() => {})
+      await refreshGoals($).catch(() => {})
+    }
+    if (beat % 30 === 0) await refreshCodex($)
+    await change($, now => ({ ...now, beat, updatedAt }))
+  } finally {
+    isBusy = false
+  }
+}
+
 async function open($: EngineInterface) {
   await $.ui.open({ id: PANE, title: 'Keep My Ideas' })
   await refreshIdeas($)
   await refreshAgents($)
   await refreshCodex($)
+  await refreshUsage($).catch(() => {})
+  await refreshGoals($).catch(() => {})
+  const updatedAt = await $.clock.now()
+  await change($, now => ({ ...now, updatedAt }))
 }
 
 export const register: Register = on => {
@@ -205,9 +251,9 @@ export const register: Register = on => {
       name: SHOT_COMMAND,
       description: 'Screenshot a page before and after UI changes: give a web address or a file, or "off"',
     })
-    const target = await $.store.get(`shot:${e.cwd}`)
+    const target = await $.store.get(`shot:${e.cwd}`).catch(() => undefined)
     if (typeof target === 'string') await change($, now => ({ ...now, shot: { ...now.shot, target } }))
-    $.clock.every(3000, () => void refreshAgents($).catch(() => {}))
+    $.clock.every(TICK_MS, () => void tick($).catch(() => {}))
 
     return next(e)
   })
@@ -259,12 +305,12 @@ export const register: Register = on => {
     const ran = await next(e)
     const input = e as unknown as Record<string, unknown>
     const path = String(input.file_path ?? input.notebook_path ?? '')
-    const what = String(input.command ?? input.description ?? path)
+    const what = describe(e.tool, input)
     const declined = ran.isError === true && isDeclined(ran.text)
     const failed = !declined && (ran.deny !== undefined || ran.isError === true)
     const done = !declined && !failed
     const edited = done && path !== '' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(e.tool)
-    const line = short(`${declined ? '⊘' : failed ? '✗' : '✓'} ${e.tool} ${what}`)
+    const line = short(`${declined ? '⊘' : failed ? '✗' : '✓'} ${what}`)
     const agent = typeof input.agentId === 'string' ? input.agentId : 'main'
     if (done) await track($, e.tool, input, ran.result, path, String(previous))
     await change($, now => ({
@@ -276,7 +322,7 @@ export const register: Register = on => {
           ? { ...now.run, files: [...now.run.files, path] }
           : now.run,
     }))
-    if (failed) await problem($, e.tool_use_id, `${ran.deny !== undefined ? 'Blocked' : 'Failed'}: ${e.tool} ${what}`)
+    if (failed) await problem($, e.tool_use_id, `${ran.deny !== undefined ? 'Blocked: ' : ''}${what}`)
 
     return ran
   })
@@ -306,7 +352,7 @@ export const register: Register = on => {
       await shootAfter($)
       await refreshCodex($)
       const usage = await $.session.usage()
-      await measure($, usage.rateLimits, usage.cost?.usd)
+      await measure($, usage.rateLimits, usage.cost?.usd, usage.context?.percent)
       const endedAt = await $.clock.now()
       const { run, ideas } = await read($, board)
       if (run) await change($, now => ({ ...now, run: null, receipts: [{ ...run, endedAt }, ...now.receipts].slice(0, 10) }))
@@ -317,7 +363,7 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    await measure($, e.rateLimits, e.cost?.usd)
+    await measure($, e.rateLimits, e.cost?.usd, e.context?.percent)
 
     return next(e)
   })

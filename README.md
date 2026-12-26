@@ -15,7 +15,7 @@ Nothing is installed and none of your files are touched.
 curl -fsSL https://raw.githubusercontent.com/ZStorm-7/keep-my-ideas/main/scripts/kmi.py | python3 - demo
 ```
 
-**Status:** early version 0.8, being tested by its author. Free and open source under the [MIT license](LICENSE).
+**Status:** early version 0.9, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
 One command gives you `kmi` and, if Claude Code is there, the plugin. [Read the script](install.sh) first if you like.
@@ -95,6 +95,8 @@ jobs:
 For safety, replace `@main` with a commit ID, so a later change here cannot alter your checks. Locally: `kmi diff --base origin/main`.
 
 ## Use
+The side panel updates itself about every 2 seconds, and checks your ideas about every 10 seconds, also while Claude is still working.
+
 In a terminal, `kmi init` finds your rules and plan files, asks which to protect and sets up the agents it finds.
 
 1. Say: `protect my ideas in ideas.md`

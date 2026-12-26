@@ -1,8 +1,8 @@
 // How the panel looks. Colors are theme names, so light and dark both work,
 // and every state has a mark and a word as well as a color.
-import type { EngineInterface, ThemeKey, RenderInput } from 'claude-code'
+import type { EngineInterface, ThemeKey, RenderChildren, RenderInput } from 'claude-code'
 
-import { count, limitName, minutes, short, spark, tokenLine } from './panel'
+import { count, grouped, limitName, minutes, short, spark, tokenLine } from './panel'
 import type { Agent, Board, IdeaChange, Limit, Run, Tokens } from '../types'
 
 export type Actions = {
@@ -51,7 +51,9 @@ export function draw(
   // Only some surfaces can draw a picture; elsewhere the comparison page does.
   const Image = 'Image' in elements ? elements.Image : undefined
   const nameOf = (id: string) => b.nicknames[id] ?? b.agents.find(a => a.id === id)?.name ?? id
-  const needs = b.ideas.length + b.problems.length
+  const needs = b.ideas.length
+  const errors = grouped(b.problems.map(p => p.text))
+  const ago = b.updatedAt ? Math.max(0, now - b.updatedAt) : 0
   const done = b.goals.filter(g => g.status === 'completed').length
   const running = b.agents.filter(a => a.status === 'running').length
   const tokens = Object.values(b.models).reduce((sum, t) => sum + total(t), 0)
@@ -61,7 +63,7 @@ export function draw(
   const meter = (percent: number, color: ThemeKey) => {
     const share = Math.max(0, Math.min(100, Math.round(percent)))
     if (e.surface === 'terminal') {
-      const wide = Math.max(10, e.props.bodyColumns - 2)
+      const wide = Math.max(10, e.props.bodyColumns - 6)
       const filled = Math.round((wide * share) / 100)
 
       return (
@@ -181,41 +183,124 @@ export function draw(
     )
   }
 
+  const card = (title: string, note: string | undefined, children: RenderChildren, color?: ThemeKey) => (
+    <Box flexDirection="column" borderStyle="round" borderColor={color ?? 'promptBorder'} paddingX={1}>
+      {section(title, note)}
+      {children}
+    </Box>
+  )
+
+  // Sections with nothing in them share one line instead of taking a card each.
+  const quiet = [
+    b.goals.length === 0 && 'goals',
+    b.agents.length === 0 && 'agents',
+    b.changes.length === 0 && 'file changes',
+    b.codex.sessions === 0 && 'Codex',
+  ].filter(Boolean)
+
   return (
     <Box flexDirection="column" gap={1}>
+      <Box justifyContent="space-between" gap={1}>
+        <Box gap={1}>
+          <Text color="success">●</Text>
+          <Text bold>Live</Text>
+          <Text dimColor>{ago < 4000 ? 'updated just now' : `updated ${minutes(ago)} ago`}</Text>
+        </Box>
+        {b.run && (
+          <Text color="suggestion" wrap="truncate-end">
+            {b.run.skill} · {minutes(now - b.run.startedAt)}
+          </Text>
+        )}
+      </Box>
+
       <Box gap={1} flexWrap="wrap">
         {tile(`${needs}`, 'need you', needs > 0 ? 'warning' : 'success')}
         {tile(`${running}`, 'running')}
-        {tile(count(tokens), 'tokens in+out')}
+        {tile(count(tokens), 'tokens')}
         {b.cost !== null && tile(`$${b.cost.toFixed(2)}`, 'est. cost')}
       </Box>
 
-      <Box flexDirection="column">
-        {section('Needs you')}
-        {needs === 0 && <Text color="success">✓ All clear</Text>}
-        {b.ideasNote !== '' && <Text dimColor>{b.ideasNote}</Text>}
-        {b.ideas.map(idea)}
-        {b.problems.map(p => (
-          <Box gap={1}>
-            <Text color="error">✗</Text>
-            <Text>{p.text}</Text>
+      {card(
+        'Needs you',
+        undefined,
+        <Box flexDirection="column">
+          {needs === 0 && <Text color="success">✓ Your ideas are as you left them</Text>}
+          {b.ideasNote !== '' && <Text dimColor>{b.ideasNote}</Text>}
+          {b.ideas.map(idea)}
+          <Box justifyContent="flex-end">
+            <Button key="refresh" label="Check again" plain dimColor onPress={act.refresh} />
           </Box>
-        ))}
-        <Box gap={3} justifyContent="flex-end">
-          {b.problems.length > 0 && <Button key="clear" label="Clear errors" plain dimColor onPress={act.clear} />}
-          <Button key="refresh" label="Check again" plain dimColor onPress={act.refresh} />
-        </Box>
-      </Box>
+        </Box>,
+        needs > 0 ? 'warning' : undefined,
+      )}
 
-      <Box flexDirection="column">
-        {section('Skill receipt')}
-        {!receipt && <Text dimColor>No skill has run yet.</Text>}
-        {receipt && (
-          <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
-            <Box justifyContent="space-between" gap={1}>
-              <Text bold>{receipt.skill}</Text>
-              <Text dimColor>{receipt.endedAt ? `took ${minutes(receipt.endedAt - receipt.startedAt)}` : '● running'}</Text>
+      {errors.length > 0 &&
+        card(
+          'Errors',
+          `${b.problems.length} this session`,
+          <Box flexDirection="column">
+            {errors.slice(-4).map(one => (
+              <Box justifyContent="space-between" gap={1}>
+                <Box gap={1}>
+                  <Text color="error">✗</Text>
+                  <Text wrap="truncate-end">{one.text}</Text>
+                </Box>
+                {one.times > 1 && <Text dimColor>×{one.times}</Text>}
+              </Box>
+            ))}
+            {errors.length > 4 && <Text dimColor>and {errors.length - 4} more</Text>}
+            <Box justifyContent="flex-end">
+              <Button key="clear" label="Clear errors" plain dimColor onPress={act.clear} />
             </Box>
+          </Box>,
+        )}
+
+      {b.goals.length > 0 &&
+        card(
+          'Goals',
+          `${done} of ${b.goals.length} done`,
+          <Box flexDirection="column">
+            {meter((done / b.goals.length) * 100, 'success')}
+            {b.goals.slice(-8).map(g => (
+              <Box gap={1}>
+                <Text color={g.status === 'completed' ? 'success' : g.status === 'in_progress' ? 'warning' : 'subtle'}>
+                  {g.status === 'completed' ? '✓' : g.status === 'in_progress' ? '◐' : '○'}
+                </Text>
+                <Text bold={g.status === 'in_progress'} dimColor={g.status === 'completed'} wrap="truncate-end">
+                  {g.text}
+                </Text>
+              </Box>
+            ))}
+          </Box>,
+        )}
+
+      {card(
+        'Usage',
+        undefined,
+        <Box flexDirection="column" gap={1}>
+          {b.context !== null && (
+            <Box flexDirection="column">
+              <Box justifyContent="space-between">
+                <Box gap={1}>
+                  <Text color={level(b.context)[1]}>{level(b.context)[0]}</Text>
+                  <Text>this chat's memory</Text>
+                </Box>
+                <Text bold>{Math.round(b.context)}% full</Text>
+              </Box>
+              {meter(b.context, level(b.context)[1])}
+            </Box>
+          )}
+          {b.limits.length === 0 && <Text dimColor>Plan limits not reported yet.</Text>}
+          {b.limits.map(limit)}
+        </Box>,
+      )}
+
+      {receipt &&
+        card(
+          'Skill receipt',
+          receipt.endedAt ? `took ${minutes(receipt.endedAt - receipt.startedAt)}` : '● running',
+          <Box flexDirection="column">
+            <Text bold>{receipt.skill}</Text>
             <Text>
               {receipt.files.length} file(s) changed · {receipt.errors} error(s) · {receipt.agents.length} agent(s)
             </Text>
@@ -229,124 +314,117 @@ export function draw(
                 {model}: {count(total(t))} tokens (estimate)
               </Text>
             ))}
-          </Box>
+          </Box>,
         )}
-      </Box>
 
-      <Box flexDirection="column">
-        {section('Goals', b.goals.length > 0 ? `${done} of ${b.goals.length} done` : undefined)}
-        {b.goals.length === 0 && <Text dimColor>Appears when Claude makes a task list.</Text>}
-        {b.goals.length > 0 && meter((done / b.goals.length) * 100, 'success')}
-        {b.goals.slice(-8).map(g => (
-          <Box gap={1}>
-            <Text color={g.status === 'completed' ? 'success' : g.status === 'in_progress' ? 'warning' : 'subtle'}>
-              {g.status === 'completed' ? '✓' : g.status === 'in_progress' ? '◐' : '○'}
-            </Text>
-            <Text dimColor={g.status === 'completed'} wrap="truncate-end">
-              {g.text}
-            </Text>
-          </Box>
-        ))}
-      </Box>
+      {b.agents.length > 0 &&
+        card('Agents', `${running} of ${b.agents.length} running`, <Box flexDirection="column">{b.agents.map(agent)}</Box>)}
 
-      <Box flexDirection="column" gap={1}>
-        {section('Plan limits')}
-        {b.limits.length === 0 && <Text dimColor>Not reported yet.</Text>}
-        {b.limits.map(limit)}
-      </Box>
-
-      <Box flexDirection="column">
-        {section('Agents', b.agents.length > 0 ? `${running} of ${b.agents.length} running` : undefined)}
-        {b.agents.length === 0 && <Text dimColor>No other agents yet.</Text>}
-        {b.agents.map(agent)}
-      </Box>
-
-      <Box flexDirection="column">
-        {section('File changes', b.changes.length > 0 ? `${b.changes.length} file(s)` : undefined)}
-        {b.changes.length === 0 && <Text dimColor>No files changed yet.</Text>}
-        {b.changes.slice(-6).map(c => (
-          <Box justifyContent="space-between" gap={1}>
-            <Text wrap="truncate-start">{short(c.file.replace(`${b.cwd}/`, ''))}</Text>
-            <Box gap={1} flexShrink={0}>
-              <Text color="success">+{c.added}</Text>
-              <Text color="error">−{c.removed}</Text>
-            </Box>
-          </Box>
-        ))}
-      </Box>
-
-      <Box flexDirection="column">
-        {section('Before and after')}
-        {b.shot.target === '' && <Text dimColor>Turn on with /ideas-shot followed by your page or file.</Text>}
-        {b.shot.target !== '' && (
-          <Text dimColor wrap="truncate-middle">
-            {short(b.shot.target)}
-          </Text>
-        )}
-        {b.shot.note !== '' && <Text>{b.shot.note}</Text>}
-        {Image !== undefined &&
-          [
-            ['Before', b.shot.before],
-            ['After', b.shot.after],
-          ].map(
-            ([title, file]) =>
-              file !== '' && (
-                <Box flexDirection="column">
-                  <Text bold>{title}</Text>
-                  <Image
-                    source={{ file: file!, format: 'png' }}
-                    columns={Math.max(10, Math.min(255, e.props.bodyColumns - 2))}
-                    rows={Math.max(4, Math.min(255, Math.round((e.props.bodyColumns - 2) * 0.31)))}
-                    alt={`${title} picture: use Open side by side`}
-                  />
-                </Box>
-              ),
-          )}
-        {b.shot.page !== '' && <Button key="compare" label="Open side by side" onPress={act.compare} />}
-      </Box>
-
-      <Box flexDirection="column">
-        {section('Tokens by model', 'this session')}
-        {tokens === 0 && <Text dimColor>No finished turns yet.</Text>}
-        {Object.entries(b.models).map(([model, t]) => (
+      {b.changes.length > 0 &&
+        card(
+          'File changes',
+          `${b.changes.length} file(s)`,
           <Box flexDirection="column">
-            <Text>
-              {model}: {tokenLine(t)}
-            </Text>
-            {Object.keys(b.models).length > 1 && meter((total(t) / most) * 100, 'suggestion')}
-          </Box>
-        ))}
-        {Object.entries(b.byAgent).map(([id, t]) => (
-          <Box justifyContent="space-between">
-            <Text dimColor>{id === 'main' ? 'Main chat' : nameOf(id)}</Text>
-            <Text dimColor>{count(total(t))}</Text>
-          </Box>
-        ))}
-      </Box>
+            {b.changes.slice(-6).map(c => (
+              <Box justifyContent="space-between" gap={1}>
+                <Text wrap="truncate-start">{short(c.file.replace(`${b.cwd}/`, ''))}</Text>
+                <Box gap={1} flexShrink={0}>
+                  <Text color="success">+{c.added}</Text>
+                  <Text color="error">−{c.removed}</Text>
+                </Box>
+              </Box>
+            ))}
+          </Box>,
+        )}
 
-      <Box flexDirection="column" gap={1}>
-        {section('Codex', 'last 7 days')}
-        {b.codex.sessions === 0 && <Text dimColor>No Codex sessions found on this computer.</Text>}
-        {b.codex.limits.map(limit)}
-        {Object.entries(b.codex.models).map(([model, t]) => (
-          <Text>
-            {model}: {tokenLine(t)}
-          </Text>
-        ))}
-      </Box>
-
-      <Box flexDirection="column">
-        {section('Activity')}
-        {b.activity.length === 0 && <Text dimColor>No tool calls yet.</Text>}
-        {b.activity.slice(-6).map(line => (
-          <Box gap={1}>
-            <Text color={line.startsWith('✗') ? 'error' : line.startsWith('⊘') ? 'subtle' : 'success'}>{line.slice(0, 1)}</Text>
-            <Text dimColor wrap="truncate-end">
-              {line.slice(2)}
+      {b.shot.target !== '' &&
+        card(
+          'Before and after',
+          undefined,
+          <Box flexDirection="column">
+            <Text dimColor wrap="truncate-middle">
+              {short(b.shot.target)}
             </Text>
-          </Box>
-        ))}
-      </Box>
+            {b.shot.note !== '' && <Text>{b.shot.note}</Text>}
+            {Image !== undefined &&
+              [
+                ['Before', b.shot.before],
+                ['After', b.shot.after],
+              ].map(
+                ([title, file]) =>
+                  file !== '' && (
+                    <Box flexDirection="column">
+                      <Text bold>{title}</Text>
+                      <Image
+                        source={{ file: file!, format: 'png' }}
+                        columns={Math.max(10, Math.min(255, e.props.bodyColumns - 6))}
+                        rows={Math.max(4, Math.min(255, Math.round((e.props.bodyColumns - 6) * 0.31)))}
+                        alt={`${title} picture: use Open side by side`}
+                      />
+                    </Box>
+                  ),
+              )}
+            {b.shot.page !== '' && <Button key="compare" label="Open side by side" onPress={act.compare} />}
+          </Box>,
+        )}
+
+      {tokens > 0 &&
+        card(
+          'Tokens by model',
+          'updates after each reply',
+          <Box flexDirection="column">
+            {Object.entries(b.models).map(([model, t]) => (
+              <Box flexDirection="column">
+                <Text>
+                  {model}: {tokenLine(t)}
+                </Text>
+                {Object.keys(b.models).length > 1 && meter((total(t) / most) * 100, 'suggestion')}
+              </Box>
+            ))}
+            {Object.entries(b.byAgent).map(([id, t]) => (
+              <Box justifyContent="space-between">
+                <Text dimColor>{id === 'main' ? 'Main chat' : nameOf(id)}</Text>
+                <Text dimColor>{count(total(t))}</Text>
+              </Box>
+            ))}
+          </Box>,
+        )}
+
+      {b.codex.sessions > 0 &&
+        card(
+          'Codex',
+          'last 7 days',
+          <Box flexDirection="column">
+            {b.codex.limits.map(limit)}
+            {Object.entries(b.codex.models).map(([model, t]) => (
+              <Text>
+                {model}: {tokenLine(t)}
+              </Text>
+            ))}
+          </Box>,
+        )}
+
+      {b.activity.length > 0 &&
+        card(
+          'Activity',
+          'newest first',
+          <Box flexDirection="column">
+            {b.activity
+              .slice(-6)
+              .reverse()
+              .map(line => (
+                <Box gap={1}>
+                  <Text color={line.startsWith('✗') ? 'error' : line.startsWith('⊘') ? 'subtle' : 'success'}>{line.slice(0, 1)}</Text>
+                  <Text dimColor wrap="truncate-end">
+                    {line.slice(2)}
+                  </Text>
+                </Box>
+              ))}
+          </Box>,
+        )}
+
+      {quiet.length > 0 && <Text dimColor>Nothing yet in: {quiet.join(', ')}.</Text>}
+      {b.shot.target === '' && <Text dimColor>Screenshots before and after: /ideas-shot followed by a page or file.</Text>}
     </Box>
   )
 }

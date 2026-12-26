@@ -22,6 +22,9 @@ export const EMPTY: Board = {
   codex: { sessions: 0, models: {}, limits: [] },
   shot: { target: '', before: '', after: '', page: '', isSame: false, note: '' },
   receipts: [],
+  beat: 0,
+  updatedAt: 0,
+  context: null,
 }
 
 const SECRETS: [RegExp, string][] = [
@@ -78,6 +81,59 @@ export const minutes = (ms: number): string =>
 
 export const limitName = (kind: string): string =>
   kind === 'five_hour' ? '5-hour' : kind === 'seven_day' ? 'weekly' : kind.replace(/_/g, ' ')
+
+const words = (name: string): string => name.replace(/[_-]+/g, ' ').trim()
+
+/** A tool call in words a person can read, not the raw command. */
+export const describe = (tool: string, input: Record<string, unknown>): string => {
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
+  if (mcp) {
+    // Some connectors are named only by a long id, which tells the reader nothing.
+    const server = /^[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(mcp[1]!) ? 'Connector' : words(mcp[1]!)
+
+    return `${server}: ${words(mcp[2]!)}`
+  }
+  const path = String(input.file_path ?? input.notebook_path ?? '')
+  if (path !== '') return `${tool} ${path.split(/[\\/]/).pop()}`
+  const said = String(input.description ?? input.command ?? '')
+
+  return said === '' ? tool : tool === 'Bash' ? said : `${tool}: ${said}`
+}
+
+export type Step = { tool: string; input: Record<string, unknown>; result?: unknown }
+
+/** Rebuilds the task list from the conversation, for lists made before the panel was watching. */
+export const goalsFrom = (steps: Step[]): { id: string; text: string; status: string }[] => {
+  let goals: { id: string; text: string; status: string }[] = []
+  for (const { tool, input, result } of steps) {
+    if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
+      goals = (input.todos as { content: string; status: string }[]).map((t, i) => ({ id: `todo-${i}`, text: short(t.content, 60), status: t.status }))
+    }
+    const made = tool === 'TaskCreate' ? (result as { task?: { id: string; subject: string } } | undefined)?.task : undefined
+    if (made) goals = [...goals.filter(g => g.id !== made.id), { id: made.id, text: short(made.subject, 60), status: 'pending' }]
+    if (tool === 'TaskUpdate') {
+      const id = String(input.taskId)
+      goals =
+        input.status === 'deleted'
+          ? goals.filter(g => g.id !== id)
+          : goals.map(g => (g.id === id && typeof input.status === 'string' ? { ...g, status: input.status } : g))
+    }
+  }
+
+  return goals.slice(-30)
+}
+
+/** Repeated errors become one line with a count. Newest last. */
+export const grouped = (texts: string[]): { text: string; times: number }[] => {
+  const seen = new Map<string, number>()
+  for (const text of texts) {
+    const times = (seen.get(text) ?? 0) + 1
+    seen.delete(text)
+    seen.set(text, times)
+  }
+
+  return [...seen].map(([text, times]) => ({ text, times }))
+}
 
 /** What Claude Code reports when the person says no, or stops the call: their choice, not a failure. */
 export const isDeclined = (text: unknown): boolean =>
