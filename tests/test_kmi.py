@@ -231,6 +231,38 @@ class KeepMyIdeas(unittest.TestCase):
         self.run_cli("restore", "all")
         self.assertEqual(self.read(), IDEAS)
 
+    def test_guard_has_fewer_false_alarms(self):
+        for command in ('git commit -m "kmi: restore button"', "git commit -am 'keep kmi tidy'",
+                        "cat .keep-my-ideas/state.json > /tmp/copy.json", "cp .keep-my-ideas/state.json /tmp/x"):
+            self.assertFalse(self.guard(command=command), command)
+        for command in ('git commit -m "$(python3 kmi.py keep all)"', "cp /tmp/x .keep-my-ideas/state.json",
+                        "cd .keep-my-ideas && rm state.json", "find . -name state.json -delete",
+                        "sed -i s/a/b/ .keep-my-ideas/state.json", "kmi restore all"):
+            self.assertTrue(self.guard(command=command), command)
+
+    def test_setup_git_twice_is_fine(self):
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        self.run_cli("setup", "git")
+        self.assertIn("already set up", self.run_cli("setup", "git"))
+
+    def test_diff_against_a_git_revision(self):
+        git = ["git", "-C", self.root, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "ideas.md"], check=True)
+        subprocess.run([*git, "commit", "-qm", "a"], check=True)
+        self.assertIn("0 changed", self.run_cli("--base", "HEAD", "diff"))
+        self.write(IDEAS.replace("Monday", "Friday"))
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            self.run_cli("--base", "HEAD", "diff", "ideas.md")
+        self.assertIn("Friday", caught.exception.stdout)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_cli("--base", "no-such-branch", "diff")
+
+    def test_demo_restores_and_touches_nothing(self):
+        out = self.run_cli("demo")
+        self.assertIn("exactly as you wrote it", out)
+        self.assertEqual(self.read(), IDEAS)
+
     def test_agent_must_ask_before_answering_for_the_user(self):
         run = 'python3 "/p/keep-my-ideas/scripts/kmi.py" --project "/w" '
         for action in ("keep abc", "restore abc", "unprotect ideas.md"):

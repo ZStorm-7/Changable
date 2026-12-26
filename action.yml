@@ -1,0 +1,29 @@
+name: Keep My Ideas
+description: Flag changed, moved or deleted ideas in rules and plan files on a pull request.
+branding:
+  icon: shield
+  color: orange
+inputs:
+  files:
+    description: Space-separated files to watch. Empty means CLAUDE.md, AGENTS.md, GEMINI.md, PLAN.md and ideas.md.
+    default: ""
+  base:
+    description: Revision to compare with.
+    default: ${{ github.event.pull_request.base.sha }}
+  fail:
+    description: Fail the check when an idea changed ("true" or "false").
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        FILES: ${{ inputs.files }}
+        FAIL: ${{ inputs.fail }}
+      run: |
+        set -f
+        status=0
+        python3 "$GITHUB_ACTION_PATH/scripts/kmi.py" --project . --base "$BASE" diff $FILES || status=$?
+        if [ "$FAIL" = "false" ]; then exit 0; fi
+        exit $status

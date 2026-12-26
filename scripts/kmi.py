@@ -6,7 +6,9 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 
 STATE_DIR = ".keep-my-ideas"
@@ -17,7 +19,11 @@ MARKER = re.compile(r"^([-*+]|\d+[.)])\s+")
 ANSWER = re.compile(r"(?<![\w./-])(keep|restore|unprotect)(?![\w./-])")
 OURS = re.compile(r"kmi(\.py)?\b|keep-my-ideas/scripts|python[\d.]*\s+[\"']?\$")  # or a script held in a variable
 STATE_NAME = re.compile(r"\.keep-my-ideas|\.keep[-\w]*[*?]")
-DESTRUCTIVE = re.compile(r"(?<![\w-])(rm|rmdir|mv|cp|sed|tee|truncate|shred|dd|find|ln|python[\d.]*|del|Remove-Item)(?![\w-])|>")
+REMOVES = re.compile(r"(?<![\w-])(rm|rmdir|mv|truncate|shred|tee|ln|dd|del|Remove-Item|python[\d.]*)(?![\w-])"
+                     r"|(?<![\w-])sed\b.*\s(-\w*i|--in-place)|-delete\b|-exec(dir)?\b")
+INTO_STATE = re.compile(r">>?\s*[\"']?[^\s;&|\"']*\.keep-my-ideas"
+                        r"|(?<![\w-])cp\b.*\s[\"']?[^\s\"']*\.keep-my-ideas[^\s\"']*[\"']?\s*$")
+MESSAGE = re.compile(r"""(?<!\S)(?:-[a-zA-Z]*m|--message)(?:\s+|=)(?:"(?:[^"\\`$]|\\.)*"|'[^']*')""")
 CLEAN = re.compile(r"git\s+clean\b[^;&|\n]*\s-\w*[xX]")
 SHOW_LIMIT = 1500
 
@@ -448,9 +454,15 @@ def hook_stop(store, event, agent="claude"):
 def needs_the_user(command, path):
     """Would this call answer for the user, or destroy the saved ideas?"""
     command = re.sub(r"\\\r?\n", " ", command)  # a command split over two lines
+    command = MESSAGE.sub(" ", command)  # words inside a commit message do nothing
     if OURS.search(command) and ANSWER.search(command):
         return True
-    if STATE_NAME.search(command) and DESTRUCTIVE.search(command):
+    for part in re.split(r"[;&|\n]+", command):
+        if STATE_NAME.search(part) and (REMOVES.search(part) or INTO_STATE.search(part)):
+            return True
+    if re.search(r"(?<![\w-])cd\s[^;&|\n]*\.keep-my-ideas", command) and REMOVES.search(command):
+        return True
+    if re.search(r"\bfind\b[^;&|\n]*state\.json[^;&|\n]*(-delete|-exec)", command):
         return True
     return bool(CLEAN.search(command)) or ".keep-my-ideas/" in path.replace("\\", "/")
 
@@ -517,6 +529,9 @@ def setup(store, agent):
         hook = os.path.join(store.root, ".git", "hooks", "pre-commit")
         if not os.path.isdir(os.path.join(store.root, ".git")):
             raise ValueError("this folder is not a git repository")
+        if "kmi.py" in read_text(hook) and " check" in read_text(hook):
+            print("The commit check is already set up.")
+            return
         if os.path.exists(hook):
             raise ValueError(f"a pre-commit hook already exists; add this line to it: {command} check")
         write_text(hook, f"#!/bin/sh\n{command} check\n")
@@ -547,14 +562,82 @@ def setup(store, agent):
         print("Now start Gemini CLI in this folder and trust the folder and hooks if asked.")
 
 
+# ---------- pull requests and demo ----------
+
+SUGGESTED = ["CLAUDE.md", "AGENTS.md", "GEMINI.md", "PLAN.md", "ideas.md"]
+
+
+def at_revision(root, base, name):
+    """The file as it was at a git revision, or None if it did not exist."""
+    ran = subprocess.run(["git", "-C", root, "show", f"{base}:./{name}"], capture_output=True)
+    return ran.stdout.decode("utf-8") if ran.returncode == 0 else None
+
+
+def annotation(text):
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def diff_revision(root, base, names):
+    """Compare files with an older git revision. Returns 1 if an idea changed."""
+    found = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", "--end-of-options",
+                            f"{base}^{{commit}}"], capture_output=True, text=True)
+    if found.returncode != 0:
+        raise ValueError(f"cannot find the revision {base!r}; fetch full history (fetch-depth: 0)")
+    base, total = found.stdout.strip(), 0
+    for name in names or SUGGESTED:
+        before = at_revision(root, base, name)
+        if before is None:
+            continue
+        path = os.path.join(root, name)
+        if not os.path.isfile(path):
+            changes = [{"old": "(the whole file)", "new": None, "moved": None, "missing": True, "j": None}]
+            added = []
+        else:
+            current = read_text(path)
+            changes, added = compare(before, current)[2], additions(before, current)
+        for change in changes:
+            old, new = shown(change)
+            print(f"\n{name}\nBEFORE:\n{old}\nAFTER:\n{new}")
+            if os.environ.get("GITHUB_ACTIONS"):
+                print(f"::warning file={name},title=An idea changed::{annotation(f'{old} -> {new}')}")
+        for line in added:
+            print(f"\n{name}\nADDED:\n{line}")
+        total += len(changes)
+    print(f"\nKeep My Ideas: {total} changed idea(s)")
+    return 1 if total else 0
+
+
+def demo():
+    """Show a caught change in a throwaway folder. Nothing on your computer is touched."""
+    mine = "# My channel\n\n## Will do\n- Post a build video every Monday\n- Offline mode\n\n## Never\n- Ads\n"
+    theirs = "# My channel\n\n## Will do\n- Post a build video every Friday\n- Ads\n\n## Never\n- Offline mode\n"
+    print("Your file:\n\n" + mine)
+    print("An AI agent 'tidies it up'. Keep My Ideas reports:")
+    for change in compare(mine, theirs)[2]:
+        before, after = shown(change)
+        print(f"\n  BEFORE: {before.replace(chr(10), ' ')}\n  AFTER:  {after.replace(chr(10), ' ')}")
+    with tempfile.TemporaryDirectory() as folder:
+        write_text(os.path.join(folder, "ideas.md"), theirs)
+        store = Store(folder)
+        store.files["ideas.md"] = {"baseline": mine}
+        for _ in range(len(list(store.pending()))):
+            _, key, change = next(store.pending(), (None, None, None))
+            if change is None:
+                break
+            restore(store, key, change)
+        same = read_text(os.path.join(folder, "ideas.md")) == mine
+    print("\nRestore all: " + ("your file is back, exactly as you wrote it." if same else "your ideas are back."))
+
+
 # ---------- command line ----------
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="kmi", description=__doc__)
     parser.add_argument("--project", default=None, help="project folder (default: current folder)")
-    parser.add_argument("action", choices=["protect", "unprotect", "status", "keep", "restore", "check", "setup",
+    parser.add_argument("action", choices=["protect", "unprotect", "status", "keep", "restore", "check", "setup", "diff", "demo",
                                            "hook-prompt", "hook-stop", "hook-guard"])
     parser.add_argument("--agent", choices=["claude", "gemini", "codex"], default="claude", help="who is calling a hook")
+    parser.add_argument("--base", help="git revision for diff to compare with")
     parser.add_argument("--json", action="store_true", help="machine-readable status")
     parser.add_argument("targets", nargs="*", help="files for protect/unprotect; change ids or all for keep/restore; gemini, codex or git for setup")
     args = parser.parse_args(argv)
@@ -565,6 +648,13 @@ def main(argv=None):
             hook_guard(event, args.agent)
             return 0
         root = args.project or os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd()
+        if args.action == "demo":
+            demo()
+            return 0
+        if args.action == "diff":
+            if not args.base:
+                raise ValueError("diff needs --base <revision>, for example --base origin/main")
+            return diff_revision(os.path.abspath(root), args.base, args.targets)
         store = Store(root)
         if args.action == "hook-prompt":
             hook_prompt(store)
@@ -601,6 +691,8 @@ def run(store, args):
             before, after = (" ".join(x.split()) for x in shown(change))
             print(f"{key}: {before} -> {after} (id {ident})")
         print(f"Keep My Ideas: {len(pending)} unanswered change(s)")
+        if pending:
+            print(f'If you made a change yourself, accept it: python3 "{os.path.abspath(__file__)}" keep all')
         return 1 if pending else 0
     if not args.targets:
         print(f"Error: {args.action} needs at least one argument", file=sys.stderr)

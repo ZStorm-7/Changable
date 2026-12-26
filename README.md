@@ -2,9 +2,28 @@
 
 Notices when an AI agent changes your ideas, shows you what changed, and lets you restore yours. Works with Claude Code, Gemini CLI and Codex.
 
-**Status:** early version 0.6, being tested by its author. Free and open source under the [MIT license](LICENSE).
+[![Tests](https://github.com/ZStorm-7/keep-my-ideas/actions/workflows/test.yml/badge.svg)](https://github.com/ZStorm-7/keep-my-ideas/actions/workflows/test.yml)
+
+![An AI agent moves "Ads" into the "Will do" list, and Keep My Ideas shows each change](docs/demo.png)
+
+You asked for a small edit. The agent also changed your plan, and you noticed three chats later. Keep My Ideas catches that after every reply, and on every pull request.
+
+## Try it in 10 seconds
+Nothing is installed and none of your files are touched.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ZStorm-7/keep-my-ideas/main/scripts/kmi.py | python3 - demo
+```
+
+**Status:** early version 0.7, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
+One command gives you `kmi` and, if Claude Code is there, the plugin. [Read the script](install.sh) first if you like.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ZStorm-7/keep-my-ideas/main/install.sh | sh
+```
+
 
 ### Claude Code
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.
@@ -34,7 +53,7 @@ python3 ~/keep-my-ideas/scripts/kmi.py protect ideas.md
 python3 ~/keep-my-ideas/scripts/kmi.py setup gemini
 ```
 
-Use `setup codex` for Codex, then type `/hooks` inside Codex and trust the three hooks; they are skipped until you do. `setup git` adds a commit check that works with any agent or editor, and `kmi.py check` runs it by hand.
+Use `setup codex` for Codex, then type `/hooks` inside Codex and trust the three hooks; they are skipped until you do. `setup git` adds a commit check that works with any agent or editor, and `kmi.py check` runs it by hand. The commit check also stops on edits you made yourself until you accept them with `kmi.py keep all`.
 
 | Agent | Checked after replies | Agent answering for you | Panel |
 |---|---|---|---|
@@ -44,6 +63,29 @@ Use `setup codex` for Codex, then type `/hooks` inside Codex and trust the three
 | Anything else | Run `check`, or commit | Not guarded | No |
 
 **DeepSeek** is a model, not an agent: use it inside Claude Code, Codex or OpenCode and you get that agent's row. DeepSeek itself was not tested. Gemini CLI 0.74.1 and Codex 0.180.0 were tested with a stand-in model, not a live one. `setup` writes this computer's paths into `.gemini/`, `.codex/` and `.agents/`, so don't commit those entries.
+
+## Check pull requests
+Flags changed, moved or deleted ideas in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `PLAN.md` and `ideas.md`, whichever agent or person made them. Save as `.github/workflows/keep-my-ideas.yml`:
+
+```yaml
+name: Keep My Ideas
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ZStorm-7/keep-my-ideas@main
+        # with:
+        #   files: docs/spec.md CLAUDE.md
+        #   fail: "false"   # warn only
+```
+
+For safety, replace `@main` with a commit ID, so a later change here cannot alter your checks. Locally: `kmi diff --base origin/main`.
 
 ## Use
 1. Say: `protect my ideas in ideas.md`
