@@ -102,26 +102,68 @@ export const describe = (tool: string, input: Record<string, unknown>): string =
 
 export type Step = { tool: string; input: Record<string, unknown>; result?: unknown }
 
-/** Rebuilds the task list from the conversation, for lists made before the panel was watching. */
-export const goalsFrom = (steps: Step[]): { id: string; text: string; status: string }[] => {
-  let goals: { id: string; text: string; status: string }[] = []
-  for (const { tool, input, result } of steps) {
-    if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
-      goals = (input.todos as { content: string; status: string }[]).map((t, i) => ({ id: `todo-${i}`, text: short(t.content, 60), status: t.status }))
-    }
-    const made = tool === 'TaskCreate' ? (result as { task?: { id: string; subject: string } } | undefined)?.task : undefined
-    if (made) goals = [...goals.filter(g => g.id !== made.id), { id: made.id, text: short(made.subject, 60), status: 'pending' }]
-    if (tool === 'TaskUpdate') {
-      const id = String(input.taskId)
-      goals =
-        input.status === 'deleted'
-          ? goals.filter(g => g.id !== id)
-          : goals.map(g => (g.id === id && typeof input.status === 'string' ? { ...g, status: input.status } : g))
+type Goals = { id: string; text: string; status: string }[]
+
+/** The desktop app's plan tool: the whole list as `items`, then `advance`, `done` or `start`. */
+const planStep = (goals: Goals, input: Record<string, unknown>): Goals => {
+  let next = goals
+  if (Array.isArray(input.items)) {
+    next = (input.items as unknown[]).map((item, i) => {
+      const one = (typeof item === 'string' ? { title: item } : item) as Record<string, unknown>
+      const text = one.title ?? one.content ?? one.text ?? one.step ?? one.label ?? `Step ${i + 1}`
+
+      return { id: String(one.id ?? i + 1), text: short(String(text), 60), status: String(one.status ?? 'pending') }
+    })
+  }
+  // A step is named by its id, its text, or its place in the list (from 1).
+  const mark = (which: unknown, status: string) => {
+    for (const ref of [which].flat()) {
+      if (ref === undefined || ref === null || typeof ref === 'boolean') continue
+      const found = next.findIndex((g, i) => g.id === String(ref) || g.text === String(ref) || String(i + 1) === String(ref))
+      if (found >= 0) next = next.map((g, i) => (i === found ? { ...g, status } : g))
     }
   }
+  if (input.advance) {
+    const now = next.findIndex(g => g.status === 'in_progress')
+    if (now >= 0) next = next.map((g, i) => (i === now ? { ...g, status: 'completed' } : g))
+    const after = next.findIndex(g => g.status === 'pending')
+    if (after >= 0) next = next.map((g, i) => (i === after ? { ...g, status: 'in_progress' } : g))
+  }
+  mark(input.done, 'completed')
+  mark(input.start, 'in_progress')
 
-  return goals.slice(-30)
+  return next
 }
+
+/** One tool call's effect on the task list. */
+export const goalStep = (goals: Goals, { tool, input, result }: Step): Goals => {
+  if (tool.endsWith('update_plan')) return planStep(goals, input)
+  if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
+    return (input.todos as { content: string; status: string }[]).map((t, i) => ({ id: `todo-${i}`, text: short(t.content, 60), status: t.status }))
+  }
+  const made = tool === 'TaskCreate' ? (result as { task?: { id: string; subject: string } } | undefined)?.task : undefined
+  if (made) return [...goals.filter(g => g.id !== made.id), { id: made.id, text: short(made.subject, 60), status: 'pending' }]
+  if (tool === 'TaskUpdate') {
+    const id = String(input.taskId)
+
+    return input.status === 'deleted'
+      ? goals.filter(g => g.id !== id)
+      : goals.map(g =>
+          g.id !== id
+            ? g
+            : {
+                ...g,
+                status: typeof input.status === 'string' ? input.status : g.status,
+                text: typeof input.subject === 'string' ? short(input.subject, 60) : g.text,
+              },
+        )
+  }
+
+  return goals
+}
+
+/** Rebuilds the task list from the conversation, for lists made before the panel was watching. */
+export const goalsFrom = (steps: Step[]): Goals => steps.reduce(goalStep, [] as Goals).slice(-30)
 
 /** Repeated errors become one line with a count. Newest last. */
 export const grouped = (texts: string[]): { text: string; times: number }[] => {

@@ -198,7 +198,7 @@ test('a renamed agent keeps its name when the panel is drawn again', async ($, o
   await ui.input({ key: 'name-a1', text: 'Scout' })
   await ui.unmount()
   const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await text(again)).toMatch(/Scout · running/)
+  expect(await text(again)).toMatch(/Scout\nworking/)
   await again.unmount()
 })
 
@@ -244,4 +244,14 @@ test('the open panel keeps itself current', async ($, on) => {
   for (let i = 0; i < 8; i++) await state.clock.advance(2000) // no reply, no button: only the timer
   expect(await text(ui)).toMatch(/Changed in ideas.md/)
   await ui.unmount()
+})
+
+test("the desktop app's plan tool fills the goals", () => {
+  const goals = goalsFrom([
+    { tool: 'mcp__ccd_turn__update_plan', input: { items: ['Read', { title: 'Build' }, 'Ship'] } },
+    { tool: 'mcp__ccd_turn__update_plan', input: { start: 1 } },
+    { tool: 'mcp__ccd_turn__update_plan', input: { advance: true } },
+    { tool: 'mcp__ccd_turn__update_plan', input: { done: 'Ship' } },
+  ])
+  expect(goals.map(g => g.status)).toEqual(['completed', 'in_progress', 'completed'])
 })

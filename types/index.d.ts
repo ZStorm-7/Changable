@@ -44,7 +44,7 @@ export type Board = {
   activity: string[]
   goals: Goal[]
   changes: FileChange[]
-  doing: Record<string, { last: string; calls: number }>
+  doing: Record<string, { last: string; calls: number; marks: string }>
   models: Record<string, Tokens>
   byAgent: Record<string, Tokens>
   limits: Limit[]

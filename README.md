@@ -15,7 +15,7 @@ Nothing is installed and none of your files are touched.
 curl -fsSL https://raw.githubusercontent.com/ZStorm-7/keep-my-ideas/main/scripts/kmi.py | python3 - demo
 ```
 
-**Status:** early version 0.9, being tested by its author. Free and open source under the [MIT license](LICENSE).
+**Status:** early version 0.10, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
 One command gives you `kmi` and, if Claude Code is there, the plugin. [Read the script](install.sh) first if you like.

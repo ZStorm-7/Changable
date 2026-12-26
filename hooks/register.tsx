@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EMPTY, add, describe, goalsFrom, isDeclined, isUiFile, limitName, lineDiff, redact, short } from './panel'
+import { EMPTY, add, describe, goalStep, goalsFrom, isDeclined, isUiFile, limitName, lineDiff, redact, short } from './panel'
 import { draw } from './view'
 import type { Board, IdeaChange, Limit } from '../types'
 
@@ -10,7 +10,7 @@ const COMMAND = 'ideas-panel'
 const WARN_AT = 80
 const SHOT_COMMAND = 'ideas-shot'
 
-const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-5' })
+const board = atom({ plugin: 'keep-my-ideas', key: 'board' } as const, EMPTY, { shape: 'board-6' })
 
 const change = ($: EngineInterface, fn: (now: Board) => Board) => update($, board, fn)
 
@@ -105,39 +105,11 @@ async function track(
   path: string,
   previous: string,
 ) {
-  if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
-    const goals = (input.todos as { content: string; status: string }[]).map((t, i) => ({
-      id: `todo-${i}`,
-      text: short(t.content, 60),
-      status: t.status,
-    }))
-    await change($, now => ({ ...now, goals }))
-  }
-  if (tool === 'TaskCreate') {
-    const task = (result as { task?: { id: string; subject: string } } | undefined)?.task
-    if (task) {
-      const goal = { id: task.id, text: short(task.subject, 60), status: 'pending' }
-      await change($, now => ({ ...now, goals: [...now.goals.filter(g => g.id !== goal.id), goal].slice(-30) }))
-    }
-  }
-  if (tool === 'TaskUpdate') {
-    const id = String(input.taskId)
-    await change($, now => ({
-      ...now,
-      goals:
-        input.status === 'deleted'
-          ? now.goals.filter(g => g.id !== id)
-          : now.goals.map(g =>
-              g.id !== id
-                ? g
-                : {
-                    ...g,
-                    status: typeof input.status === 'string' ? input.status : g.status,
-                    text: typeof input.subject === 'string' ? short(input.subject, 60) : g.text,
-                  },
-            ),
-    }))
-  }
+  await change($, now => {
+    const goals = goalStep(now.goals, { tool, input, result }).slice(-30)
+
+    return goals === now.goals ? now : { ...now, goals }
+  })
   if (path !== '' && /^(Edit|Write|NotebookEdit)$/.test(tool)) {
     const diff = lineDiff(tool === 'Write' ? previous : String(input.old_string ?? ''), String(input.new_string ?? input.content ?? input.new_source ?? ''))
     await change($, now => {
@@ -316,7 +288,14 @@ export const register: Register = on => {
     await change($, now => ({
       ...now,
       activity: [...now.activity, line].slice(-30),
-      doing: { ...now.doing, [agent]: { last: line, calls: (now.doing[agent]?.calls ?? 0) + 1 } },
+      doing: {
+        ...now.doing,
+        [agent]: {
+          last: line,
+          calls: (now.doing[agent]?.calls ?? 0) + 1,
+          marks: `${now.doing[agent]?.marks ?? ''}${declined ? '-' : failed ? 'x' : '+'}`.slice(-24),
+        },
+      },
       run:
         now.run && edited && !now.run.files.includes(path)
           ? { ...now.run, files: [...now.run.files, path] }
