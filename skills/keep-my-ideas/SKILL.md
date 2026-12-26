@@ -15,6 +15,7 @@ If `${CLAUDE_PLUGIN_ROOT}` is not set (the skill was installed on its own, witho
 
 | Action | Arguments | Does |
 |---|---|---|
+| `init` | none | List rules and plan files found; add `--yes` only after the user agrees to protect them and set up their agents |
 | `protect` | file paths | Remember these files as they are now |
 | `unprotect` | file paths | Stop watching them |
 | `status` | none | List protected files and unanswered changes, with ids |

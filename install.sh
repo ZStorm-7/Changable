@@ -24,4 +24,4 @@ fi
 echo
 echo "Installed. Try it:  kmi demo"
 case ":$PATH:" in *":$bin:"*) ;; *) echo "First add $bin to your PATH.";; esac
-echo "Then, in your project:  kmi protect CLAUDE.md   and   kmi setup gemini|codex|git"
+echo "Then, in your project:  kmi init"

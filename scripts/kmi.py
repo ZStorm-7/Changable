@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -629,14 +630,66 @@ def demo():
     print("\nRestore all: " + ("your file is back, exactly as you wrote it." if same else "your ideas are back."))
 
 
+# ---------- first-time setup ----------
+
+FINDABLE = [*SUGGESTED, ".github/copilot-instructions.md", ".cursorrules", "ROADMAP.md", "docs/ROADMAP.md"]
+
+
+def init(store, yes):
+    """Find rules and plan files, protect them and set up the agents used here."""
+    ask = not yes and sys.stdin.isatty()
+
+    def agreed(question, default=True):
+        if not ask:
+            return yes and default
+        answer = input(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+        return default if not answer else answer in ("y", "yes")
+
+    found = [n for n in FINDABLE if os.path.isfile(store.full(n))]
+    new = [n for n in found if store.key(n, store.root) not in store.files]  # never re-save: that would accept changes
+    if not found:
+        print("No rules or plan files found. Name one yourself: protect notes.md")
+        return 0
+    if not new:
+        print("Already protected: " + ", ".join(found))
+    elif not ask and not yes:
+        print("Found: " + ", ".join(new) + "\nNothing changed. Run init --yes to protect them.")
+        return 0
+    for name in new:
+        if agreed(f"Protect {name}?"):
+            key = store.key(name, store.root)
+            text = read_text(store.full(key))
+            store.files[key] = {"baseline": text}
+            store.save()
+            print(f"Protected {key} ({len(split_ideas(text))} ideas)")
+    if not store.files:
+        return 0
+    steps = [a for a in AGENTS if os.path.isdir(os.path.join(store.root, f".{a}")) or shutil.which(a)]
+    for agent in steps:
+        if agreed(f"Check automatically in {agent}?"):
+            try:
+                setup(store, agent)
+            except (OSError, ValueError) as error:
+                print(f"Skipped {agent}: {error}")
+    if ask and os.path.isdir(os.path.join(store.root, ".git")):
+        if agreed("Also stop git commits while a change is unanswered?", default=False):
+            try:
+                setup(store, "git")
+            except (OSError, ValueError) as error:
+                print(f"Skipped git: {error}")
+    print("Done. Claude Code users: the plugin already checks after every reply.")
+    return 0
+
+
 # ---------- command line ----------
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="kmi", description=__doc__)
     parser.add_argument("--project", default=None, help="project folder (default: current folder)")
-    parser.add_argument("action", choices=["protect", "unprotect", "status", "keep", "restore", "check", "setup", "diff", "demo",
+    parser.add_argument("action", choices=["protect", "unprotect", "status", "keep", "restore", "check", "setup", "init", "diff", "demo",
                                            "hook-prompt", "hook-stop", "hook-guard"])
     parser.add_argument("--agent", choices=["claude", "gemini", "codex"], default="claude", help="who is calling a hook")
+    parser.add_argument("--yes", action="store_true", help="init without questions")
     parser.add_argument("--base", help="git revision for diff to compare with")
     parser.add_argument("--json", action="store_true", help="machine-readable status")
     parser.add_argument("targets", nargs="*", help="files for protect/unprotect; change ids or all for keep/restore; gemini, codex or git for setup")
@@ -673,6 +726,8 @@ def main(argv=None):
 
 def run(store, args):
     failed = 0
+    if args.action == "init":
+        return init(store, args.yes)
     if args.action == "status" and args.json:
         changes = [{"id": i, "file": k, "before": shown(c)[0], "after": shown(c)[1]} for i, k, c in store.pending()]
         print(json.dumps({"protected": list(store.files), "changes": changes}))

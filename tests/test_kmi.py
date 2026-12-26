@@ -258,6 +258,19 @@ class KeepMyIdeas(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_cli("--base", "no-such-branch", "diff")
 
+    def test_init_finds_protects_and_never_resaves(self):
+        with open(os.path.join(self.root, "CLAUDE.md"), "w", encoding="utf-8") as handle:
+            handle.write("- Never add ads\n")
+        os.mkdir(os.path.join(self.root, ".gemini"))
+        self.assertIn("Nothing changed", self.run_cli("init"))
+        out = self.run_cli("--yes", "init")
+        self.assertIn("Protected CLAUDE.md", out)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, ".gemini", "settings.json")))
+        with open(os.path.join(self.root, "CLAUDE.md"), "w", encoding="utf-8") as handle:
+            handle.write("- Add ads\n")
+        self.run_cli("--yes", "init")
+        self.assertIn("Add ads", self.run_cli("status").split("AFTER:")[1])
+
     def test_skill_folder_has_the_same_checker(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "scripts", "kmi.py"), encoding="utf-8") as a, \
