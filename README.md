@@ -1,10 +1,12 @@
 # Keep My Ideas
 
-A Claude Code plugin that notices when the agent changes your ideas, shows you what changed, and lets you restore yours.
+Notices when an AI agent changes your ideas, shows you what changed, and lets you restore yours. Works with Claude Code, Gemini CLI and Codex.
 
-**Status:** early version 0.5, being tested by its author. Free and open source under the [MIT license](LICENSE).
+**Status:** early version 0.6, being tested by its author. Free and open source under the [MIT license](LICENSE).
 
 ## Install
+
+### Claude Code
 Needs Claude Code and Python 3 (available as `python3`). Tested on Linux only.
 
 ```bash
@@ -17,12 +19,38 @@ claude plugin install keep-my-ideas@keep-my-ideas
 
 Then start a new Claude Code session. While the repository is private, only people with access can install it.
 
+### Gemini CLI, Codex and other agents
+Get a copy that stays in one place, then run `setup` from your project folder:
+
+```bash
+git clone https://github.com/ZStorm-7/Changable ~/keep-my-ideas
+```
+
+```bash
+python3 ~/keep-my-ideas/scripts/kmi.py protect ideas.md
+```
+
+```bash
+python3 ~/keep-my-ideas/scripts/kmi.py setup gemini
+```
+
+Use `setup codex` for Codex, then type `/hooks` inside Codex and trust the three hooks; they are skipped until you do. `setup git` adds a commit check that works with any agent or editor, and `kmi.py check` runs it by hand.
+
+| Agent | Checked after replies | Agent answering for you | Panel |
+|---|---|---|---|
+| Claude Code | Yes | You are asked to confirm | Yes |
+| Gemini CLI | Yes | Refused; you run the command | No |
+| Codex | Yes | Refused; you run the command | No |
+| Anything else | Run `check`, or commit | Not guarded | No |
+
+**DeepSeek** is a model, not an agent: use it inside Claude Code, Codex or OpenCode and you get that agent's row. DeepSeek itself was not tested. Gemini CLI 0.74.1 and Codex 0.180.0 were tested with a stand-in model, not a live one. `setup` writes this computer's paths into `.gemini/`, `.codex/` and `.agents/`, so don't commit those entries.
+
 ## Use
 1. Say: `protect my ideas in ideas.md`
 2. Work as usual. After every reply the files are checked. If nothing changed, you hear nothing.
 3. If an idea was edited, deleted or moved under another heading without you asking, you see before and after. Answer "keep it" or "restore mine". Claude Code asks you to confirm before the agent can apply either.
 
-Each heading or bullet, sub-bullets included, counts as one idea. Plain paragraphs separated by blank lines count too, except directly under a heading, where they belong to the heading's idea. Changes to bullet style, list numbers and line wrapping are ignored. New lines are listed as a note. A change you made between replies is noted, not questioned. A deleted or renamed file counts as one change.
+Each heading or bullet, sub-bullets included, counts as one idea. Plain paragraphs separated by blank lines count too, except directly under a heading, where they belong to the heading's idea. Changes to bullet style, list numbers and line wrapping are ignored. New lines are listed as a note. A change you made between replies is noted, not questioned. A deleted or renamed file counts as one change. You are reminded once about an unanswered change. `restore all` and `keep all` answer everything at once. Files worth protecting: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `PLAN.md`.
 
 ## The panel
 It opens when a skill runs, or when you type `/ideas-panel`. `/ideas-panel auto off` stops the automatic opening. It shows:
@@ -36,14 +64,14 @@ It opens when a skill runs, or when you type `/ideas-panel`. `/ideas-panel auto 
 - **Codex:** token counts and limits from the last 7 days, read from Codex's local logs. Not yet tried against a real Codex install.
 - **Skill receipt:** files changed, errors, agents and tokens for the latest skill run.
 
-The panel needs a Claude Code version that supports mods (built and tested only on 2.1.358; an older version may not draw it). Mods can also be switched off for your account; the idea check still works then. The panel hides common kinds of keys and passwords, but not every possible secret. It has been checked on screen in a terminal, not yet in the desktop app.
+The panel needs a Claude Code version that supports mods (tests pass on 2.1.332 and 2.1.358; seen on screen only on 2.1.358). Mods can also be switched off for your account; the idea check still works then. The panel hides common kinds of keys and passwords, but not every possible secret. It has been checked on screen in a terminal, not yet in the desktop app.
 
 ## Limits
 - It watches only files you protect, not chat memory.
 - New lines are listed but not judged: it cannot tell whether one contradicts an idea.
 - Reordering ideas under the same heading is not reported, even in a numbered list where the order may matter.
 - The agent writes the plain-English explanation and decides whether you clearly asked for a change. It can get that wrong.
-- It is not a lock. The confirmation catches the usual commands and edits, but an agent determined to get around it could, Keep your own backups too. The prompt was seen in a terminal in manual, accept edits, auto, don't ask and bypass permissions modes (Claude Code 2.1.358).
+- It is not a lock. The guard catches the usual commands and edits, including deleting `.keep-my-ideas/`, but an agent determined to get around it could. Keep your own backups too. The prompt was seen in a terminal in manual, accept edits, auto, don't ask and bypass permissions modes (Claude Code 2.1.358).
 - Changes made when a reply is interrupted are caught after the next reply.
 
 [PANEL.md](PANEL.md) has the panel plan, [PLAN.md](PLAN.md) the version 1 decisions and [RESEARCH.md](RESEARCH.md) the background.

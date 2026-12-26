@@ -182,7 +182,7 @@ export function draw(
   }
 
   return (
-    <Box flexDirection="column" gap={1} overflowY="scroll">
+    <Box flexDirection="column" gap={1}>
       <Box gap={1} flexWrap="wrap">
         {tile(`${needs}`, 'need you', needs > 0 ? 'warning' : 'success')}
         {tile(`${running}`, 'running')}

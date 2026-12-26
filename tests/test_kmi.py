@@ -183,6 +183,54 @@ class KeepMyIdeas(unittest.TestCase):
         self.stop("a")
         self.assertIn("1 change(s) still waiting", self.note("a"))
 
+    def test_reminds_only_once(self):
+        self.write(IDEAS.replace("Monday", "Friday"))
+        self.stop("a")
+        self.assertIn("still waiting", self.note("a"))
+        self.assertEqual(self.note("a"), "")
+        self.assertEqual(len(self.ids()), 1)
+
+    def test_guard_covers_variables_split_lines_and_deletion(self):
+        for command in ('k=/p/scripts/kmi.py; python3 "$k" restore abc', 'python3 "$k" keep abc',
+                        'python3 /p/scripts/kmi.py \\\n  restore abc', "cd /p/scripts && python3 kmi.py\\\n keep abc",
+                        "rm -rf .keep-my-ideas", "mv .keep-my-ideas /tmp/x", "rm -rf .keep*", "git clean -fdx",
+                        "echo {} > .keep-my-ideas/state.json"):
+            self.assertTrue(self.guard(command=command), command)
+        for command in ("ls .keep-my-ideas", "git clean -n", "cat ideas.md > copy.md"):
+            self.assertFalse(self.guard(command=command), command)
+
+    def test_other_agents_are_refused_not_asked(self):
+        event = {"tool_input": {"command": "python3 kmi.py restore abc"}}
+        gemini = json.loads(self.run_cli("--agent", "gemini", "hook-guard", event=event))
+        codex = json.loads(self.run_cli("--agent", "codex", "hook-guard", event=event))
+        self.assertEqual(gemini["decision"], "deny")
+        self.assertEqual(codex["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.write(IDEAS.replace("Monday", "Friday"))
+        out = json.loads(self.run_cli("--agent", "codex", "hook-stop", event={"session_id": "c"}))
+        self.assertIn("in their own terminal", out["reason"])
+
+    def test_setup_keeps_existing_settings_and_can_run_twice(self):
+        path = os.path.join(self.root, ".gemini", "settings.json")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as handle:
+            json.dump({"theme": "x", "hooks": {"AfterAgent": [{"hooks": [{"command": "mine"}]}]}}, handle)
+        for _ in range(2):
+            self.run_cli("setup", "gemini")
+        with open(path) as handle:
+            settings = json.load(handle)
+        self.assertEqual(settings["theme"], "x")
+        self.assertEqual(len(settings["hooks"]["AfterAgent"]), 2)
+        self.assertEqual(len(settings["hooks"]["BeforeTool"]), 1)
+        self.assertTrue(os.path.exists(os.path.join(self.root, ".agents", "skills", "keep-my-ideas", "SKILL.md")))
+
+    def test_check_and_answering_everything(self):
+        self.run_cli("check")
+        self.write(IDEAS.replace("Monday", "Friday").replace("failed build", "shipped build"))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_cli("check")
+        self.run_cli("restore", "all")
+        self.assertEqual(self.read(), IDEAS)
+
     def test_agent_must_ask_before_answering_for_the_user(self):
         run = 'python3 "/p/keep-my-ideas/scripts/kmi.py" --project "/w" '
         for action in ("keep abc", "restore abc", "unprotect ideas.md"):
